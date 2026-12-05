@@ -1,0 +1,15 @@
+{
+  "name": "pana-system-design",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "shots": "node scripts/capture-screenshots.mjs",
+    "docs": "node scripts/generate-docs.mjs",
+    "trick": "node scripts/build-trick.mjs",
+    "all": "npm run shots && npm run docs && npm run trick"
+  },
+  "devDependencies": {
+    "marked": "^18.4.0",
+    "playwright": "^1.65.2"
+  }
+}
