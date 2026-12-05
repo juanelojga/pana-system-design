@@ -19,7 +19,7 @@ com.you.mytrick/            folder name == manifest id
     design/                 the design system files the trick uses
 ```
 
-`manifest.json` needs `id`, `name` and `version`. A GUI trick adds `icon` (a Huge Icons name, `"hugeicons:<name>"`) and `entrypoint` (defaults to `gui/index.html`, must stay inside `gui/`). Tricks with a backend add `queries`, `events`, `app_support_dir` and `links`. A GUI-only trick needs no handlers, and its `install.sh` / `uninstall.sh` can just `exit 0`. See [`com.juanelojga.design-showcase/`](../com.juanelojga.design-showcase/) for a working GUI-only example.
+`manifest.json` needs `id`, `name` and `version`. A GUI trick adds `icon` (a Huge Icons name, `"hugeicons:<name>"`) and `entrypoint` (defaults to `gui/index.html`, must stay inside `gui/`). Tricks with a backend add `queries`, `events`, `app_support_dir` and `links`. See [Building a trick backend](backend.md). A GUI-only trick needs no handlers, and its `install.sh` / `uninstall.sh` can just `exit 0`. See [`com.juanelojga.design-showcase/`](../com.juanelojga.design-showcase/) for a working GUI-only example.
 
 ## 2. Bring in the design system
 
@@ -62,7 +62,7 @@ The trick's iframe does not inherit Pana's theme. Boot it from `?theme=`, fall b
 </script>
 ```
 
-Tricks with a backend talk to it through the SDK (`import { Trick } from '{{CP_BASE_URL}}/sdk/trick.v3.js'`, then `trick.query('items')` and events). The control-plane placeholder is only replaced in `.html` files.
+Tricks with a backend talk to it through the SDK (`import { Trick } from '{{CP_BASE_URL}}/sdk/trick.v3.js'`, then `trick.query('items')` and events). The control-plane placeholder is only replaced in `.html` files. The handlers behind those calls are covered in [backend.md](backend.md).
 
 ## 4. Build screens from components
 

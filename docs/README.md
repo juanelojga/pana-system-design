@@ -5,6 +5,7 @@ Documentation of every component in the [Pana Design System](https://github.com/
 > Generated from [pana-design-system v0.1.0](https://github.com/ultr4nerd/pana-design-system/tree/v0.1.0) by `npm run docs`. Do not edit by hand.
 
 - **[Getting started: build a trick with the design system](getting-started.md)**
+- **[Building a trick backend](backend.md)**: handlers, manifest fields, languages (Python, Rust, …)
 - [Tokens](tokens.md): 175 `--pana-*` custom properties in 16 groups
 - 56 components in 4 categories, below
 - 3 full-screen templates: [Inbox](templates/inbox.md), [Sprint Board](templates/kanban-board.md), [Service jobs](templates/table-filter.md)
