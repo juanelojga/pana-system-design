@@ -76,7 +76,7 @@ Nothing on this page has been run end to end yet. [Open questions](#open-questio
 | **Working directory** | The trick folder. [CODE] |
 | **Input** | No stdin, no arguments. Everything arrives as environment variables. [CODE] |
 | **Event payload** | `TRICK_PAYLOAD_<KEY>` (key uppercased), **JSON-encoded**: a string keeps its quotes (`"hello"`), so parse it. [CODE] |
-| **Query params** | `TRICK_PARAM_<KEY>`, raw strings. [CODE] |
+| **Query params** | `TRICK_PARAM_<KEY>`, raw strings. Declare them `string` in the schema: an `integer` param likely fails validation ([testing](testing.md#4-test-handlers-through-the-server)). [CODE + INF] |
 | **Other env** | `TRICK_ID`, `TRICK_EVENT` or `TRICK_QUERY`, `TRICK_APP_SUPPORT` (data folder), `TRICK_CALLER_ROLE` (`owner` or `guest`). The full server environment is inherited too. [CODE] |
 | **Guests of a shared trick** | Also `TRICK_CALLER_ID`, `TRICK_CALLER_EMAIL`, `TRICK_CALLER_PERMISSION`, set by the server from a signed token, so the guest cannot fake them. Agent and GUI calls look the same. [CODE] |
 | **Output** | Valid JSON on stdout and exit 0, returned verbatim with HTTP 200. Non-zero exit or invalid JSON gives HTTP 500 with a generic error; stderr goes to the server log only. [CODE] |

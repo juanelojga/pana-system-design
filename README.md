@@ -2,7 +2,7 @@
 
 Documentation and a live showcase of the **Pana Design System**, the UI kit for building Pana tricks.
 
-- **[docs/](docs/README.md)**: one page per component (56), with light and dark screenshots, files and dependencies, the full spec and the markup of every example. Also [tokens](docs/tokens.md), the 3 [templates](docs/README.md#templates), a **[getting-started guide for building a trick](docs/getting-started.md)** and a **[guide to trick GUIs](docs/frontend.md)** (SDK, refresh, navigation, iframe limits, security) and a **[guide to trick backends](docs/backend.md)** (handlers, manifest, languages including Rust).
+- **[docs/](docs/README.md)**: one page per component (56), with light and dark screenshots, files and dependencies, the full spec and the markup of every example. Also [tokens](docs/tokens.md), the 3 [templates](docs/README.md#templates), a **[getting-started guide for building a trick](docs/getting-started.md)**, a **[guide to trick GUIs](docs/frontend.md)** (SDK, refresh, navigation, iframe limits, security), a **[guide to trick backends](docs/backend.md)** (handlers, manifest, languages including Rust) and a **[guide to testing a trick](docs/testing.md)** (validation, handlers, logs, GUI, dev loop, Backstage test builds).
 - **[com.juanelojga.design-showcase/](com.juanelojga.design-showcase/)**: a GUI-only trick that renders every component live next to its markup, with a Copy button, its spec, all tokens and the templates. Light and dark, phone and desktop.
 
 The source is pinned as a git submodule: [`vendor/pana-design-system`](https://github.com/ultr4nerd/pana-design-system) at **v0.1.0**. Everything else is generated from it.

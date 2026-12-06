@@ -1,6 +1,6 @@
 // Writes docs/README.md, docs/components/<id>.md, docs/templates/<id>.md and
 // docs/tokens.md from the pinned design system and data/catalog.json
-// (run `npm run shots` first). docs/getting-started.md, docs/frontend.md and docs/backend.md are hand-written.
+// (run `npm run shots` first). docs/getting-started.md, docs/frontend.md, docs/backend.md and docs/testing.md are hand-written.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DATA, DESIGN, DOCS, INDEX, RELEASE, TAG, TEMPLATES, sourceUrl } from './lib/paths.mjs';
@@ -157,6 +157,7 @@ ${banner}
 - **[Getting started: build a trick with the design system](getting-started.md)**
 - **[Building a trick GUI](frontend.md)**: the SDK, refresh, navigation, deep links, the iframe, security, local mocks
 - **[Building a trick backend](backend.md)**: handlers, manifest fields, languages (Python, Rust, …)
+- **[Testing a trick](testing.md)**: validation, running handlers by hand and through the server, logs, GUI checks, the dev loop, Backstage test builds, common mistakes
 - [Tokens](tokens.md): ${catalog.tokens.length} \`--pana-*\` custom properties in ${Object.keys(groups).length} groups
 - ${components.length} components in ${CATEGORIES.length} categories, below
 - ${TEMPLATES.length} full-screen templates: ${TEMPLATES.map((t) => `[${t.title}](templates/${t.id}.md)`).join(', ')}

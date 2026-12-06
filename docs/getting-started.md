@@ -109,3 +109,5 @@ Serve `gui/` with any static server and open it with `?theme=light` or `?theme=d
 ```bash
 python3 -m http.server 8765 --directory com.juanelojga.design-showcase/gui
 ```
+
+For handlers, validation, logs, the install loop and Backstage test builds, see [Testing a trick](testing.md).
