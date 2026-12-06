@@ -157,7 +157,7 @@ ${banner}
 - **[Getting started: build a trick with the design system](getting-started.md)**
 - **[Building a trick GUI](frontend.md)**: the SDK, refresh, navigation, deep links, the iframe, security, local mocks
 - **[Building a trick backend](backend.md)**: handlers, manifest fields, languages (Python, Rust, …)
-- **[Testing a trick](testing.md)**: validation, running handlers by hand and through the server, logs, GUI checks, the dev loop, Backstage test builds, common mistakes
+- **[Testing a trick](testing.md)**: validation, handlers, logs, the dev loop, Backstage test builds, unit, integration and end-to-end tests, CI, common mistakes
 - [Tokens](tokens.md): ${catalog.tokens.length} \`--pana-*\` custom properties in ${Object.keys(groups).length} groups
 - ${components.length} components in ${CATEGORIES.length} categories, below
 - ${TEMPLATES.length} full-screen templates: ${TEMPLATES.map((t) => `[${t.title}](templates/${t.id}.md)`).join(', ')}

@@ -1,13 +1,16 @@
 # Testing a trick while you build it
 
-[Building a trick backend](backend.md) and [Building a trick GUI](frontend.md) cover what a trick is made of. This page covers how to **check it works** at each step: validation, handlers, the GUI, the install and update loop, and the mistakes that break tricks most often.
+[Building a trick backend](backend.md) and [Building a trick GUI](frontend.md) cover what a trick is made of. This page covers how to **check it works** at each step: validation, handlers, the GUI, the install and update loop, automated unit, integration and end-to-end tests, and the mistakes that break tricks most often.
 
-**Sources.** Pana's reading of the trick validator, the installer, the trick gateway, Backstage's `SKILL.md`, the platform's test suites and real installed tricks (asked on staging, Dec 5 2026). Each claim carries a tag:
+**Sources.** Pana's reading of the trick validator, the installer, the trick gateway, Backstage, the platform's test suites and real installed tricks, plus commands Pana ran on the staging host (asked Dec 5 2026). The test examples come from [`examples/com.example.notes`](../examples/com.example.notes) in this repo, which were run. Each claim carries a tag:
 
 | Tag | Meaning |
 | --- | --- |
 | **CODE** | Read in source on the Pana host (file and function named where useful) |
 | **DOC** | Written in a trick's `SKILL.md` (Trick Builder, Backstage) or the design system docs |
+| **HOST** | Checked by Pana running a command on the staging host (Dec 5 2026). Other Pana instances may differ. |
+| **SDK** | Read in `trick.v3.js` for [Building a trick GUI](frontend.md) (Dec 5 2026) |
+| **RUN** | Run in this repo's example (Python 3.14, Node 24, agent-browser 0.43, local) |
 | **INF** | Inferred from the code; not confirmed by running it |
 | **NONE** | Looked for and not found |
 
@@ -23,10 +26,15 @@
 6. [Test the GUI](#6-test-the-gui)
 7. [The dev loop: edit, reinstall, update](#7-the-dev-loop-edit-reinstall-update)
 8. [Test builds with Backstage](#8-test-builds-with-backstage)
-9. [Harnesses and fixtures](#9-harnesses-and-fixtures)
-10. [Common mistakes](#10-common-mistakes)
-11. [Pre-install checklist](#11-pre-install-checklist)
-12. [Open questions](#open-questions)
+9. [Automated tests: what goes where](#9-automated-tests-what-goes-where)
+10. [Backend unit tests](#10-backend-unit-tests)
+11. [Backend integration tests](#11-backend-integration-tests)
+12. [GUI unit tests](#12-gui-unit-tests)
+13. [End-to-end tests](#13-end-to-end-tests)
+14. [CI on GitHub](#14-ci-on-github)
+15. [Common mistakes](#15-common-mistakes)
+16. [Pre-install checklist](#16-pre-install-checklist)
+17. [Open questions](#open-questions)
 
 ## 1. The test ladder
 
@@ -41,6 +49,8 @@ Work up from the cheapest check. Each rung catches what the one below cannot.
 | 5. The real GUI at `localhost:8443/tricks/<id>/` | Host (Pana's browser) | SDK loading, token, refresh on events |
 | 6. A side-by-side `.beta` install from Backstage | Your Pana | `install.sh`, updates, real data kept apart |
 | 7. Ask Pana to use it from chat | Your Pana | Whether `SKILL.md` explains events and queries well enough for the agent |
+
+Rungs 1, 2, 4 and 5 become automated tests in [§9–§13](#9-automated-tests-what-goes-where).
 
 ## 2. Validation
 
@@ -156,7 +166,7 @@ Send debug output to stderr (`echo "debug" >&2`, `print(..., file=sys.stderr)`):
 
 ## 6. Test the GUI
 
-**Locally, with a mock SDK.** Serve `gui/` with any static server and swap the SDK for a mock when the page is not in an iframe. The pattern is in [Building a trick GUI §16](frontend.md#16-local-development-with-a-mock-sdk). The platform ships no mock SDK of its own. [NONE]
+**Locally, with a mock SDK.** Serve `gui/` with any static server and swap the SDK for a mock when the page is not in an iframe. The pattern is in [Building a trick GUI §16](frontend.md#16-local-development-with-a-mock-sdk); pick the mock by whether Pana rewrote the SDK URL ([§13](#13-end-to-end-tests)). The platform ships no mock SDK of its own. [NONE]
 
 **On the host, for real.** `http://localhost:8443/tricks/<id>/` serves the entrypoint (default `gui/index.html`); a headless trick returns 404, and an entrypoint outside `gui/` returns 400. [CODE]
 
@@ -213,13 +223,276 @@ Backstage is the closest thing to a staging environment. [DOC: `com.pana.backsta
 
 **Health checks.** Backstage's own self-update calls `GET /_api/queries/overview` up to 6 times and rolls back on failure (`OT_FORCE_DEAD=1` forces a failure, for testing that path). [DOC] Giving your trick a cheap read-only query that touches its data is a good habit for the same reason. [INF]
 
-## 9. Harnesses and fixtures
+## 9. Automated tests: what goes where
 
-- **No `trick test` command and no fixtures for trick authors.** The tools are `validate_trick`, `refresh-tricks.sh`, `install-trick` / `export-trick` and `send_trick.sh`. [NONE]
-- `/opt/mano/system/tests/` holds the **platform's** pytest suites (`test_trick_events.py`, `test_trick_payload_size.py`, `test_tricks_refresh.py`, `test_trick_card.py`, …). They test the server with mocked requests: a useful reference for the contract, not a harness for your trick. [CODE]
-- Ship your own: a `tests/` folder with a script that runs each handler as in [§3](#3-test-handlers-by-hand) against a temp data folder and checks the JSON. Put it outside `gui/` and mention no credential paths in it, so the validator stays happy. [INF]
+Section 1 is the order in which you check things by hand. This section and the next five turn the first rungs into tests you rerun on every change. The working example is [`examples/com.example.notes`](../examples/com.example.notes): the notes trick from [Building a trick backend](backend.md#the-dispatcher-pattern-recommended), with every test below. All of them pass. [RUN]
 
-## 10. Common mistakes
+**Use what is already on the host.** Present: Python 3.12 (`unittest`), Node 22 (`node --test`), npm, sqlite3 3.45, jq 1.7 and `agent-browser`. Missing: pytest, vitest, jest, bats, Playwright and `gh`. So the stack that needs no install is **`unittest` + `node:test` + `agent-browser`**. [HOST] Nothing runs `npm install` when a trick is installed, so a test dependency you add is one you install by hand on every Pana. [CODE + INF]
+
+| Level | Tests | Tool | Where it runs | Speed |
+| --- | --- | --- | --- | --- |
+| **Backend unit** | Handler functions in-process, a temp data folder, mocks for network and time | `python3 -m unittest` | Anywhere | Milliseconds |
+| **Backend integration** | Each handler run as the server runs it (`bash`, env vars, cwd, 30 s, JSON on stdout), `install.sh` twice, the manifest | `python3 -m unittest` + `subprocess` | Anywhere | Under a second |
+| **GUI unit** | Pure modules (state, validation, formatting) and the SDK adapter, against a stub | `node --test` | Anywhere | Milliseconds |
+| **End to end** | The real page, driven in a browser: load, act, refresh, themes, widths | `agent-browser` from `node --test` | Locally against the mock; on the host against `<id>.beta` | Seconds |
+| **Agent** | Pana reads `SKILL.md` and uses the trick from chat | You, in chat | Your Pana | Minutes |
+
+Write many of the first three and a few end-to-end tests: one per user journey, not one per edge case.
+
+**Layout.** Keep tests out of `gui/`: `check_links.py` scans `gui/**/*.js` for URL params, and the trick serves every file under `gui/`. A `tests/` folder is fine. The validator and the installer scan every file, tests included, for credential paths and terminal launchers, so keep those strings out of test files too. `com.turbo.keypaste` ships a `tests/` folder and installs. [CODE + HOST]
+
+```
+com.example.notes/
+  manifest.json  SKILL.md  install.sh  uninstall.sh
+  scripts/run.sh            one wrapper for every handler
+  backend/app.py            the handlers, as functions
+  gui/index.html  gui/app.js
+  gui/lib/api.js            the only file that touches the SDK
+  gui/lib/view.js           pure: data in, screen state out
+  gui/dev/mock-sdk.js       local development only
+  tests/run.sh              unit + integration; `e2e` for the browser tests
+  tests/backend/test_app.py        backend unit
+  tests/backend/test_handlers.py   backend integration + manifest
+  tests/gui/*.test.mjs             GUI unit
+  tests/e2e/notes.e2e.mjs          end to end
+```
+
+```bash
+bash tests/run.sh                                                  # every unit and integration test
+BASE=http://localhost:8765/ bash tests/run.sh e2e                 # e2e against the mock
+BASE=http://localhost:8443/tricks/com.example.notes.beta/ bash tests/run.sh e2e   # e2e on the host
+```
+
+**Design for testing.** Most of what makes a trick easy to test is in how it is written, not in the tests:
+
+- **Backend:** one dispatcher ([backend](backend.md#the-dispatcher-pattern-recommended)); handlers are plain functions; every path to the outside (the database, the network, the clock) goes through one small helper a test can replace; `main()` turns any exception into `{"ok": false}`.
+- **GUI:** logic in pure modules with no DOM and no SDK; the SDK used in exactly one adapter; the DOM code thin enough that end-to-end tests cover it.
+- **Data:** everything under `$TRICK_APP_SUPPORT`, so a test points it at a temp folder and the real data is never touched. [CODE: the platform's own tests isolate everything in `tmp_path` the same way]
+
+## 10. Backend unit tests
+
+Load `backend/app.py` by path (no package needed), point `TRICK_APP_SUPPORT` at a temp folder, create the schema with the real `install.sh`, and call `main()` the way the server would. This is the pattern of the one built-in trick with tests, `com.pana.panas`: `importlib` by path, `unittest.mock.patch` on network calls, `redirect_stdout` to capture the JSON. [HOST]
+
+```python
+# tests/backend/test_app.py (excerpt)
+ROOT = Path(__file__).resolve().parents[2]
+spec = importlib.util.spec_from_file_location("app", ROOT / "backend" / "app.py")
+app = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(app)
+
+class AppTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        env = mock.patch.dict(os.environ, {"TRICK_APP_SUPPORT": tmp.name})
+        env.start()
+        self.addCleanup(env.stop)
+        subprocess.run(["bash", "install.sh"], cwd=ROOT, check=True)  # the real schema
+
+    def run_handler(self, name, **env):
+        out = io.StringIO()
+        with mock.patch.dict(os.environ, env), \
+             mock.patch.object(app.sys, "argv", ["app.py", name]), \
+             redirect_stdout(out):
+            app.main()
+        return json.loads(out.getvalue())  # fails unless stdout is one JSON document
+
+    def test_payload_is_decoded(self):
+        self.run_handler("note_added", TRICK_PAYLOAD_TEXT=json.dumps('say "hi"'))
+        self.assertEqual(self.run_handler("list_notes")["items"][0]["text"], 'say "hi"')
+
+    def test_crash_becomes_ok_false(self):
+        with mock.patch.object(app, "db", side_effect=RuntimeError("disk full")):
+            self.assertFalse(self.run_handler("list_notes")["ok"])
+```
+
+What to cover in every handler:
+
+- **The happy path**, through `main()` so stdout is checked too.
+- **Payload encoding:** build payloads with `json.dumps(value)`, exactly as the server does, including quotes, newlines and non-ASCII. A hand-written `'"Milk"'` hides decoding bugs.
+- **Business errors** (blank, too long, not found, not allowed) return `{"ok": false, "error": ...}` with copy a person can read.
+- **Crashes** (patch a helper to raise) still print `{"ok": false}`, never a traceback on stdout.
+- **Shared tricks:** run as a guest with `TRICK_CALLER_ROLE=guest` and a `TRICK_CALLER_EMAIL`, and check the limits you enforce. [CODE: these variables are set by the server]
+- **Anything outside the trick** (HTTP, the clock, `/_api/notify`) is patched. A unit test never calls the network.
+
+## 11. Backend integration tests
+
+Run each handler **exactly as the server does** and check what the server checks. This catches what unit tests cannot: a wrong `handler` path in the manifest, a missing `chmod +x`, a stray `echo` in a shell wrapper, a slow start-up, an `install.sh` that fails the second time.
+
+```python
+# tests/backend/test_handlers.py (excerpt)
+def call(kind, name, data, app_support):
+    spec = MANIFEST["events" if kind == "event" else "queries"][name]
+    env = {**os.environ, "TRICK_ID": MANIFEST["id"], "TRICK_APP_SUPPORT": app_support}
+    if kind == "event":
+        env["TRICK_EVENT"] = name
+        env.update({f"TRICK_PAYLOAD_{k.upper()}": json.dumps(v) for k, v in data.items()})
+    else:
+        env["TRICK_QUERY"] = name
+        env.update({f"TRICK_PARAM_{k.upper()}": str(v) for k, v in data.items()})
+    p = subprocess.run(["bash", spec["handler"]], cwd=ROOT, env=env,
+                       capture_output=True, text=True, timeout=30)
+    assert p.returncode == 0, f"{name} exited {p.returncode}: {p.stderr}"
+    return json.loads(p.stdout)  # the server's "invalid JSON" check
+
+class HandlersTest(unittest.TestCase):
+    def setUp(self):
+        ...
+        for _ in range(2):  # install.sh must be idempotent
+            subprocess.run(["bash", "install.sh"], cwd=ROOT, env=env, check=True, timeout=30)
+```
+
+The same file checks the manifest the way the validator and the installer do, so you find out before installing: `id`, `name` and `version` present; `id` equals the folder name; every handler, `install.sh` and `uninstall.sh` executable; schema types are `string`, `integer`, `number` or `boolean`; every query param is `string`. The platform's own suites under `/opt/mano/system/tests` work the same way: autouse fixtures redirect every path into `tmp_path` with `monkeypatch`, and functions are patched instead of calling HTTP. [CODE]
+
+The last integration rung is the real gateway, on the host, against a `.beta` install: the `curl` calls of [§4](#4-test-handlers-through-the-server), with `-w '%{http_code}'`, for each event and query and for a body that breaks the schema (expect 400).
+
+## 12. GUI unit tests
+
+Node 22 runs ES modules and has a test runner built in, so `gui/lib/*.js` is tested with no install and no browser. [HOST + RUN]
+
+Keep the SDK in **one adapter** that takes the `Trick` object. Tests then pass a stub with the same shape. The shape is in [Building a trick GUI §3](frontend.md#3-the-sdk): `query(name, params)` and `sendEvent(name, payload)` resolve to the handler's JSON, **throw** on a non-2xx, and resolve normally on `{"ok": false}`. [SDK, read Dec 5]
+
+```js
+// gui/lib/api.js: the only file that knows about the SDK
+export function createApi(trick) {
+  async function call(request) {
+    const r = await request;                 // the SDK throws on non-2xx
+    if (r && r.ok === false) throw new Error(r.error || 'Something went wrong');
+    return r;
+  }
+  return {
+    listNotes: async () => (await call(trick.query('list_notes'))).items,
+    addNote: (text) => call(trick.sendEvent('note_added', { text })),
+  };
+}
+```
+
+```js
+// tests/gui/api.test.mjs (excerpt)
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createApi } from '../../gui/lib/api.js';
+
+function stubTrick(responses = {}) {
+  const calls = [];
+  const reply = async (name, input) => {
+    calls.push([name, input]);
+    const r = responses[name];
+    if (r instanceof Error) throw r;        // like a non-2xx
+    return r;
+  };
+  return { calls, id: 'com.example.notes', query: reply, sendEvent: reply, notify: async () => {} };
+}
+
+test('{ ok: false } from a 200 is treated as an error', async () => {
+  const api = createApi(stubTrick({ note_added: { ok: false, error: 'A note needs some text.' } }));
+  await assert.rejects(api.addNote(''), /needs some text/);
+});
+
+test('a thrown SDK error propagates', async () => {
+  const api = createApi(stubTrick({ list_notes: new Error('Request failed: 504') }));
+  await assert.rejects(api.listNotes(), /504/);
+});
+```
+
+Test the screen's **states** as data, not pixels: a pure `load(api)` returns `ready`, `empty` or `error` (with your own copy, never "Request failed: 500"), and the DOM code only renders it. Validation, sorting, date formatting and deep-link parsing are pure functions too.
+
+What a unit test cannot reach, and the end-to-end test must: the DOM, `postMessage` from the app (`pana:theme`, `mano-trick-data-changed`), `history` and Back, CSS. Node has no DOM; adding jsdom means an `npm install` the host does not do for you. [INF]
+
+## 13. End-to-end tests
+
+`agent-browser` is on the host and drives a real Chromium from the command line. Call it from `node --test`, so end-to-end tests use the same runner as the GUI unit tests. `com.turbo.keypaste`'s `tests/ui/ui.test.mjs` is the working template on the host. [HOST]
+
+```js
+// tests/e2e/notes.e2e.mjs (excerpt)
+const BASE = process.env.BASE || 'http://localhost:8765/';
+const onPana = BASE.includes('/tricks/');
+const ab = (...args) => execFileSync('agent-browser', args, { encoding: 'utf8' }).trim();
+const evalJs = (js) => JSON.parse(ab('eval', js));   // eval prints its result as JSON
+
+async function until(js, ms = 5000) {                  // poll; never sleep a fixed time
+  for (const end = Date.now() + ms; Date.now() < end; await new Promise((r) => setTimeout(r, 100))) {
+    if (evalJs(js)) return;
+  }
+  assert.fail(`timed out waiting for ${js}`);
+}
+
+test('adding a note shows it', async () => {
+  const text = `e2e ${Date.now()}`;                    // unique, so reruns don't collide
+  ab('fill', 'input[name=text]', text);
+  ab('click', '#add button');
+  await until(`[...document.querySelectorAll('#notes li')].some((li) => li.textContent === ${JSON.stringify(text)})`);
+});
+
+test('refreshes when data changes outside the page', { skip: !onPana && 'needs Pana' }, async () => {
+  const text = `from chat ${Date.now()}`;
+  const res = await fetch(`${BASE}_api/events/note_added`, {   // what Pana does from chat
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }),
+  });
+  assert.equal(res.status, 200);
+  // Outside the app there is no parent to forward the server's SSE nudge, so post it ourselves.
+  ab('eval', `window.postMessage({ type: 'mano-trick-data-changed' }, '*')`);
+  await until(`[...document.querySelectorAll('#notes li')].some((li) => li.textContent === ${JSON.stringify(text)})`);
+});
+```
+
+**Two targets, one file.**
+
+| | Local | On the host |
+| --- | --- | --- |
+| `BASE` | `http://localhost:8765/` (`python3 -m http.server --directory gui`) | `http://localhost:8443/tricks/<id>.beta/` |
+| SDK | The mock | The real one; loopback needs no token [DOC] |
+| Data | The mock's `localStorage`, cleared in `before()` | The `.beta` install's own data folder |
+| Outside changes | Skipped | Real event through the gateway, then the nudge posted by the test |
+
+**Choosing the SDK.** Opened directly at `:8443`, the page is the top window, so the "top window means local" check in [Building a trick GUI §16](frontend.md#16-local-development-with-a-mock-sdk) would pick the mock on the host. Pick by whether Pana rewrote the import instead: [INF: the server rewrites `{{CP_BASE_URL}}/sdk/trick.v3.js` in the HTML it serves]
+
+```html
+<script type="module">
+  import { start } from './app.js';
+  // Pana rewrites this URL when it serves the page. Served any other way, it is left as is.
+  const SDK_URL = '{{CP_BASE_URL}}/sdk/trick.v3.js';
+  const { Trick } = await import(SDK_URL.includes('{{') ? './dev/mock-sdk.js' : SDK_URL);
+  start(Trick({ id: location.pathname.split('/')[2] || 'com.example.notes' }));
+</script>
+```
+
+**Practices** [HOST: keypaste; RUN; INF]
+
+- **Isolate data.** On the host, only ever point end-to-end tests at a side-by-side `<id>.beta` install ([§8](#8-test-builds-with-backstage)). Events fired at the live trick write real data, wake the agent and count as usage.
+- **Unique values** (`Date.now()`) in everything a test creates, so reruns and leftover data do not break assertions.
+- **Poll, don't sleep.** Wait for a selector or a state (`body[data-state]`), never a fixed time.
+- **Expose state for tests** on the DOM (`data-state="loading|ready|empty|error"`), not in a global the app does not need.
+- **Assert what leaves the page.** keypaste wraps `fetch`, XHR and `sendBeacon` in the page to record every request, and asserts no secret is sent. Do the same for any trick that handles secrets.
+- **Screenshots** at 375px and a desktop width in both themes (`agent-browser set viewport`, `screenshot` with an **absolute** path: the browser daemon has its own working directory). Look at them; they are not assertions.
+- **What only the real app shows:** the SSE nudge arriving through the parent, the host's Back button, the toolbar and the token refresh. Check those by hand inside Pana before merging.
+
+## 14. CI on GitHub
+
+Backstage does not read GitHub checks. On a branch or PR it archives the trick, installs it and runs its own health check (manifest valid, handlers present, an `overview` query answering 200), and rolls back on failure. It never looks at GitHub Actions. [CODE: `com.pana.backstage/scripts/ot.py`] So CI is optional, and what gates a merge is branch protection on the repo.
+
+Since the unit and integration tests need only Python and Node, CI is one small workflow:
+
+```yaml
+# .github/workflows/tricks.yml
+name: tricks
+on: [pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }     # match the host
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }         # match the host
+      - run: |
+          for t in */tests/run.sh; do echo "== $t"; bash "$t"; done
+```
+
+Pin the versions to the host's, so a test never passes in CI on a feature the host lacks. Keep end-to-end tests out of CI unless you also run a static server and the mock in the job; the host-side run against `.beta` is the one that matters. [INF]
+
+## 15. Common mistakes
 
 | Mistake | What happens | Do instead |
 | --- | --- | --- |
@@ -236,9 +509,16 @@ Backstage is the closest thing to a staging environment. [DOC: `com.pana.backsta
 | Big data in an event body | 413 over about 2 MiB | Pass a file path or media id [CODE] |
 | Previewing from `file://` | SDK does not load | Go through `:8443`, or use the mock [CODE] |
 | Testing on live data | Real writes, notifications, usage counted | Throwaway `TRICK_APP_SUPPORT`, or a `.beta` install [CODE] |
+| Hand-written payloads in tests (`'"Milk"'`) | Decoding bugs hide | Build them with `json.dumps`, as the server does [CODE] |
+| Logic in DOM event handlers | Only a browser can test it | Pure modules plus one SDK adapter [INF] |
+| `sleep` in end-to-end tests | Flaky, slow | Poll for a selector or a `data-state` [RUN] |
+| A test dependency that needs `npm install` or `pip install` | Not on the host; tests stop running there | `unittest`, `node:test`, `agent-browser` [HOST] |
+| Tests inside `gui/` | Served to users; scanned by `check_links.py` | A top-level `tests/` folder [CODE] |
 
-## 11. Pre-install checklist
+## 16. Pre-install checklist
 
+- [ ] `bash tests/run.sh` passes: backend unit, backend integration (manifest included) and GUI unit tests.
+- [ ] End-to-end tests pass against the mock locally and against `<id>.beta` on the host.
 - [ ] Every handler runs by hand against a temp data folder and prints valid JSON in under 30 s.
 - [ ] Every handler returns `{"ok": false, "error": ...}` with exit 0 on bad input.
 - [ ] `install.sh` runs twice in a row without error (idempotent) and in under 30 s.
@@ -258,5 +538,8 @@ Confirm these on a real Pana before relying on them:
 1. Whether the registry caches manifests: if it does, manifest edits need a refresh to take effect.
 2. That an `integer` query param really fails validation (inferred from the code, not run).
 3. The criteria of the control-plane review for shared tricks.
-4. Whether any installed trick ships its own test suite worth copying.
-5. The SDK source was not on disk on the host, so its behaviour was not re-read for this page; [Building a trick GUI](frontend.md#3-the-sdk) has what was read on Dec 5.
+4. ~~Whether any installed trick ships its own tests.~~ `com.pana.panas` (Python `unittest`) and `com.turbo.keypaste` (`node --test` and `agent-browser`) do; see [§10](#10-backend-unit-tests) and [§13](#13-end-to-end-tests).
+5. That the server rewrites `{{CP_BASE_URL}}/sdk/trick.v3.js` inside a string in an inline script, which the mock switch in [§13](#13-end-to-end-tests) relies on. Inferred from `_rewrite_sdk_url`; confirm on a `.beta` install.
+6. A per-call override of `TRICK_APP_SUPPORT` was not found; data isolation on the host relies on `.beta` installs.
+7. The exact payload of `pana:theme` and `mano-trick-data-changed` was not re-read for this page; [Building a trick GUI §8](frontend.md#8-the-postmessage-contract) has what was read on Dec 5.
+8. The SDK source was not on disk on the host, so its behaviour was not re-read for this page; [Building a trick GUI](frontend.md#3-the-sdk) has what was read on Dec 5.
