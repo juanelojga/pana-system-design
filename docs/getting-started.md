@@ -62,7 +62,7 @@ The trick's iframe does not inherit Pana's theme. Boot it from `?theme=`, fall b
 </script>
 ```
 
-Tricks with a backend talk to it through the SDK (`import { Trick } from '{{CP_BASE_URL}}/sdk/trick.v3.js'`, then `trick.query('items')` and events). The control-plane placeholder is only replaced in `.html` files. The handlers behind those calls are covered in [backend.md](backend.md).
+Tricks with a backend talk to it through the SDK (`import { Trick } from '{{CP_BASE_URL}}/sdk/trick.v3.js'`, then `trick.query('items')` and events). The control-plane placeholder is only replaced in `.html` files. [Building a trick GUI](frontend.md) covers the SDK, refreshing, navigation and the iframe in depth; the handlers behind those calls are in [backend.md](backend.md).
 
 ## 4. Build screens from components
 
