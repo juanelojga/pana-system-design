@@ -2,12 +2,13 @@
 
 The [getting-started guide](getting-started.md) covers a trick's GUI. This page covers its **backend**: the handlers that store data and do work, which both the GUI and the agent (Pana) call.
 
-**Sources.** The trick platform docs (`tricks.md`, the Trick Builder guide) are private. Everything below comes from Pana's own reading of those docs, of the server code that runs handlers and of the trick validator (asked on staging, Dec 5 2026). Each claim carries a tag:
+**Sources.** The trick platform docs (`tricks.md`, the Trick Builder guide) are private. Everything below comes from Pana's own reading of those docs, of the server code that runs handlers and of the trick validator (asked on staging, Dec 5 2026), plus a read-only command run on the staging host the same day. Each claim carries a tag:
 
 | Tag | Meaning |
 | --- | --- |
 | **DOC** | Written in the Trick Builder guide |
 | **CODE** | Read in the server code that runs tricks or in the validator |
+| **HOST** | Checked by running a command on the staging host (Dec 5 2026). Other Pana instances may differ. |
 | **INF** | Inferred from code or from real installed tricks; not confirmed |
 
 Nothing on this page has been run end to end yet. [Open questions](#open-questions) lists what to test first.
@@ -87,6 +88,16 @@ Return `{"ok": true, ...}` / `{"ok": false, "error": "..."}`: the starter GUI ch
 
 ## 3. Languages: what you can use
 
+### What is on the host
+
+| | |
+| --- | --- |
+| **OS / CPU** | Ubuntu 24.04.4 LTS, `x86_64`, glibc 2.39, 2 cores, about 3.8 GB RAM [HOST] |
+| **Installed** | `python3` 3.12.3 (its `sqlite3` module links SQLite 3.45.1), `node` (version not checked), `jq`, the `sqlite3` CLI [HOST] |
+| **Missing** | `pip3`, `uv`, `cargo`, `rustc`, `go`, `bun`, `deno`, `wasmtime` [HOST] |
+
+### Choosing a language
+
 Because the server runs `bash <handler>`, **the handler file itself must be a bash script**. A Python file, a Node file or a compiled binary set directly as `handler` fails. Any language works behind a one-line bash wrapper that `exec`s it. [CODE + INF]
 
 ```bash
@@ -97,14 +108,91 @@ exec "$DIR/../bin/notes" "$TRICK_EVENT$TRICK_QUERY"   # or: exec python3 "$DIR/a
 
 | Language | Works? | How | What to check |
 | --- | --- | --- | --- |
-| **Bash** | Yes [CODE] | The handler is the script. | Parsing JSON in bash needs `jq` or `python3`; fine for glue, awkward for logic. |
-| **Python 3** | Yes, the common choice [INF: real tricks such as meeting-todos and claude-login do this] | Wrapper `exec python3 app.py`, or a heredoc as in the example below. `sqlite3` and `json` are in the standard library. | Only the standard library is safe to assume. Third-party packages would need a venv made in `install.sh`. |
-| **Node.js** | Probably [INF] | Wrapper `exec node app.mjs`. | Not confirmed that `node` is on the Pana host. Check before relying on it. |
-| **Rust** | Yes, as a binary behind the wrapper [INF] | Either build in `install.sh` (`cargo build --release`) or commit a prebuilt binary. | No real trick does this yet. Building needs `cargo` on the host (unconfirmed). A prebuilt binary must match the host's CPU and libc: a static `x86_64-unknown-linux-musl` (or `aarch64-…-musl`) build is the safest bet, once the arch is known. |
-| **Go, C, Zig, other compiled** | Same as Rust [INF] | Static binary behind the wrapper. | Same arch and toolchain questions. |
-| **WASM** | Only through a CLI runtime [INF] | Wrapper `exec wasmtime run app.wasm`. | Needs `wasmtime`/`wasmer` installed on the host; there is no built-in WASM runtime. |
+| **Bash** | Yes [CODE] | The handler is the script. | `jq` and the `sqlite3` CLI are installed [HOST]. Fine for glue; building SQL strings from input in bash invites injection, so avoid it for real logic. |
+| **Python 3** | Yes, the common choice [INF: real tricks such as meeting-todos and claude-login do this] | Wrapper `exec python3 app.py`, or a heredoc as in the example below. `sqlite3` and `json` are in the standard library. | Python 3.12 with SQLite 3.45 [HOST]. Standard library only: there is no `pip3` or `uv` on the host [HOST], so third-party packages are impractical. |
+| **Node.js** | Yes [HOST: `node` is installed] | Wrapper `exec node app.mjs`. | Version not checked: built-in `node:sqlite` needs Node 22.5+. No npm packages unless you vendor them. |
+| **Rust** | Yes, as a binary behind the wrapper [INF] | Commit a prebuilt binary: `cargo` is not on the host, so it cannot build in `install.sh` [HOST]. | No real trick does this yet. Build `x86_64-unknown-linux-musl` (static) so it does not depend on the host's glibc. |
+| **Go, C, Zig, other compiled** | Same as Rust [INF] | Static `x86_64` binary behind the wrapper. | No `go` on the host either [HOST]: build on your machine (`CGO_ENABLED=0 GOOS=linux GOARCH=amd64`). |
+| **WASM** | Only through a CLI runtime [INF] | Wrapper `exec wasmtime run app.wasm`. | `wasmtime` is not installed [HOST]; there is no built-in WASM runtime. Not practical. |
 
-**Recommendation:** Python with SQLite for most tricks: it is what working tricks use and needs nothing installed. Use Rust when you want its performance or type safety and accept shipping a static binary per architecture. Keep handlers fast either way: each call starts a new process and must finish within 30 s.
+**No web framework.** Each call is a fresh process that reads env vars, prints JSON and exits, so FastAPI, Flask, Express, Axum and the like do not apply: Pana's server already does the routing, input validation and HTTP. What you choose is a language and how to organize handlers.
+
+**Recommendation:** Python, standard library only, behind one dispatcher (next section). It is what working tricks use, needs nothing installed, and Python's start-up (tens of milliseconds) is fine for a handler. Use Node if you want one language with the GUI and the host's Node is 22.5+. Use Go or Rust only when a handler is CPU-heavy or close to the 30 s limit, and accept committing a prebuilt binary.
+
+### The dispatcher pattern (recommended)
+
+Point every event and query in `manifest.json` at the same wrapper, and route by name in one Python file:
+
+```bash
+#!/bin/bash
+# scripts/run.sh: the handler of every event and query
+DIR="$(cd "$(dirname "$0")" && pwd)"
+exec python3 "$DIR/../backend/app.py" "${TRICK_EVENT:-$TRICK_QUERY}"
+```
+
+```python
+# backend/app.py
+import json, os, sqlite3, sys
+
+HANDLERS = {}
+
+def handler(name):
+    def register(fn):
+        HANDLERS[name] = fn
+        return fn
+    return register
+
+def payload(key):
+    """An event field. The server JSON-encodes each one, so decode it."""
+    return json.loads(os.environ[f"TRICK_PAYLOAD_{key.upper()}"])
+
+def param(key, default=None):
+    """A query param, always a raw string."""
+    return os.environ.get(f"TRICK_PARAM_{key.upper()}", default)
+
+def db():
+    conn = sqlite3.connect(os.path.join(os.environ["TRICK_APP_SUPPORT"], "data.db"))
+    conn.row_factory = sqlite3.Row
+    return conn
+
+@handler("note_added")
+def note_added():
+    with db() as conn:  # commits on success
+        conn.execute("INSERT INTO notes(text) VALUES (?)", (payload("text"),))
+    return {"ok": True}
+
+@handler("list_notes")
+def list_notes():
+    rows = db().execute("SELECT id, text FROM notes ORDER BY id").fetchall()
+    return {"ok": True, "items": [dict(r) for r in rows]}
+
+def main():
+    name = sys.argv[1] if len(sys.argv) > 1 else ""
+    fn = HANDLERS.get(name)
+    try:
+        out = fn() if fn else {"ok": False, "error": f"unknown handler {name!r}"}
+    except Exception as e:  # never exit non-zero: the GUI only sees a generic 500
+        print(f"{name}: {e!r}", file=sys.stderr)  # stderr goes to the server log
+        out = {"ok": False, "error": "Something went wrong. Try again."}
+    print(json.dumps(out))
+
+if __name__ == "__main__":
+    main()
+```
+
+```json
+"events":  { "note_added": { "schema": { "text": "string" }, "handler": "scripts/run.sh" } },
+"queries": { "list_notes": { "params": {}, "handler": "scripts/run.sh", "returns": "array" } }
+```
+
+Why this shape:
+
+- **One entry point.** Adding a handler is a decorated function plus a manifest line; no new script or `chmod`.
+- **Errors stay readable.** Every failure returns `{"ok": false, "error": ...}` with exit 0, so the GUI can show it; details go to the server log.
+- **Safe by default.** Helpers decode payloads correctly and SQL uses `?` placeholders.
+- **Testable without Pana:** `TRICK_APP_SUPPORT=/tmp/t TRICK_PAYLOAD_TEXT='"hi"' python3 backend/app.py note_added`.
+
+Create the schema in `install.sh` (`CREATE TABLE IF NOT EXISTS notes(id INTEGER PRIMARY KEY, text TEXT NOT NULL)`), as in [section 7](#7-minimal-example-comexamplenotes-python). When `app.py` grows, split handlers into modules and import them; the manifest does not change.
 
 ### Rust sketch
 
@@ -257,7 +345,7 @@ TRICK_APP_SUPPORT=/tmp/notes TRICK_PAYLOAD_TEXT='"hello"' bash scripts/on_note_a
 Confirm these on a real Pana before building on them:
 
 1. Does `install.sh` get `TRICK_APP_SUPPORT`, or must it build the path itself (Pana's example used `$HOME/app_support/<id>`)? The example above handles both.
-2. Host CPU architecture and libc, and whether `cargo`, `node`, `jq` or a WASM runtime are installed. This decides how to ship Rust or Go.
+2. ~~Host CPU architecture and libc, and which runtimes are installed.~~ Answered for staging in [What is on the host](#what-is-on-the-host). Still open: the `node` version, and whether other Pana instances match staging.
 3. The GUI SDK internals (`trick.v3.js`): confirm the query/event URL mapping and the shape of the returned object.
 4. OS-level network and sandbox limits were not tested.
 5. Whether a guest's event also wakes the host's Pana (token cost on the host).
