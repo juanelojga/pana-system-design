@@ -31,7 +31,7 @@ The [getting-started guide](getting-started.md) is the short path to a trick scr
 13. [Security and privacy](#13-security-and-privacy)
 14. [Accessibility, copy and languages](#14-accessibility-copy-and-languages)
 15. [Performance](#15-performance)
-16. [Local development with a mock SDK](#16-local-development-with-a-mock-sdk)
+16. [Local development with a mock SDK](#16-local-development-with-a-mock-sdk) (unit and end-to-end tests: [Testing a trick](testing.md#9-automated-tests-what-goes-where))
 17. [Review checklist](#17-review-checklist)
 18. [Open questions](#open-questions)
 
@@ -386,18 +386,19 @@ Short, specific, calm: a title and one sentence, names and numbers, no exclamati
 
 A GUI served on its own (`python3 -m http.server`) has no Pana around it: the `{{CP_BASE_URL}}` import does not resolve and there is no token. A small mock with the same shape as the SDK lets the screen run locally, in every state.
 
-Load the real SDK inside Pana and the mock when the page is the top window:
+Load the real SDK when Pana served the page, and the mock otherwise:
 
 ```html
 <script type="module">
   import { start } from './app.js';
-  // Inside Pana the page is always in an iframe. Opened on its own, it is local development.
-  const { Trick } = window.parent === window
-    ? await import('./dev/mock-sdk.js')
-    : await import('{{CP_BASE_URL}}/sdk/trick.v3.js');
+  // Pana rewrites this URL when it serves the page. Served any other way, it is left as is.
+  const SDK_URL = '{{CP_BASE_URL}}/sdk/trick.v3.js';
+  const { Trick } = await import(SDK_URL.includes('{{') ? './dev/mock-sdk.js' : SDK_URL);
   start(Trick({ id: location.pathname.split('/')[2] || 'com.you.mytrick' }));
 </script>
 ```
+
+Checking for the placeholder, rather than for a parent window, keeps the real SDK when an end-to-end test opens `localhost:8443/tricks/<id>/` directly on the host ([Testing a trick §13](testing.md#13-end-to-end-tests)). [INF]
 
 ```js
 // gui/dev/mock-sdk.js: local development only, never loaded inside Pana.
@@ -454,7 +455,6 @@ export function Trick({ id } = {}) {
 Notes:
 
 - The mode switch lives in `localStorage`, not a URL param: the validator would require any param the GUI reads to be declared in `links` (section 7).
-- Open the page as a top-level tab. Embedded in any frame (a preview tool, another page), it takes the real SDK branch and fails to resolve `{{CP_BASE_URL}}`.
 - The mock has no history bridge, toolbar or media tickets; check those on a real Pana.
 - Install a Preview branch through Backstage to try the real thing without merging ([getting-started](getting-started.md#6-install-it-on-your-pana)).
 
@@ -495,4 +495,4 @@ Confirm these on a real Pana before relying on them:
 2. The code that turns the server's `trick_event` into `mano-trick-data-changed` was not read; only the receiving side was. Whether `trick_id` is the trick id or a share id for a shared trick is not confirmed.
 3. IndexedDB, cookies, file downloads and `window.open` were not tested.
 4. No size limit was found for GUI files.
-5. The local mock pattern (dynamic import of the SDK) has been tested locally only; confirm on Pana that the server's SDK URL rewrite leaves a dynamic import working (the stable URL redirects to the fingerprinted one, so it should).
+5. The local mock pattern (dynamic import of the SDK) has been tested locally only; confirm on Pana that the server rewrites the SDK URL inside a string and that a dynamic import of it works (the stable URL redirects to the fingerprinted one, so it should).

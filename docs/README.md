@@ -7,6 +7,7 @@ Documentation of every component in the [Pana Design System](https://github.com/
 - **[Getting started: build a trick with the design system](getting-started.md)**
 - **[Building a trick GUI](frontend.md)**: the SDK, refresh, navigation, deep links, the iframe, security, local mocks
 - **[Building a trick backend](backend.md)**: handlers, manifest fields, languages (Python, Rust, …)
+- **[Testing a trick](testing.md)**: validation, handlers, logs, the dev loop, Backstage test builds, unit, integration and end-to-end tests, CI, common mistakes
 - [Tokens](tokens.md): 175 `--pana-*` custom properties in 16 groups
 - 56 components in 4 categories, below
 - 3 full-screen templates: [Inbox](templates/inbox.md), [Sprint Board](templates/kanban-board.md), [Service jobs](templates/table-filter.md)
