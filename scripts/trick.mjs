@@ -385,6 +385,7 @@ Backstage installs trick folders at the root of the repo it watches (docs/build-
     const [, kind, name] = args;
     if (!['event', 'query'].includes(kind) || !name || args.length > 3)
       die('Usage: npm run trick:remove -- <trick folder> event|query <name>');
+    if (!NAME.test(name)) die(`"${name}": a handler name is lower_snake_case`);
     const section = kind === 'event' ? 'events' : 'queries';
     const otherKind = kind === 'event' ? 'query' : 'event';
     const manifestPath = join(dir, FILES.manifest);
@@ -424,26 +425,28 @@ Backstage installs trick folders at the root of the repo it watches (docs/build-
       ...Object.keys(manifest.queries ?? {}),
     ]);
 
+    const gone = [name]; // identifiers that should no longer appear anywhere
     const backendDir = join(dir, FILES.backend);
     if (existsSync(backendDir))
       for (const f of readdirSync(backendDir).filter(
         (f) => f.endsWith('.py') && f !== 'pana_trick.py',
       ))
-        update(`${FILES.backend}/${f}`, (t) => removePyHandler(t, name));
+        update(`${FILES.backend}/${f}`, (t) =>
+          removePyHandler(t, name, (fn) => gone.includes(fn) || gone.push(fn)),
+        );
 
     // api.ts: the member of createApi's object that calls the handler, whatever its key.
-    const gone = [name]; // identifiers that should no longer appear anywhere
     const members = []; // the removed api.ts members
     update(FILES.api, (t) => {
       const call = new RegExp(`trick\\.(?:query|sendEvent)\\b[^(]*\\(\\s*['"]${name}['"]`);
       const { text, removed } = removeMembers(
         t,
-        (lines) => [
-          lines.findIndex(
+        (lines) => {
+          const ret = lines.findIndex(
             (l, i) => /\breturn\s*\{/.test(l) && /createApi/.test(lines.slice(0, i).join('\n')),
-          ) + 1,
-          lines.findIndex((l) => /pana:api\b/.test(l)),
-        ],
+          );
+          return [ret < 0 ? -1 : ret + 1, lines.findIndex((l) => /pana:api\b/.test(l))];
+        },
         (key, block) => call.test(block),
       );
       members.push(...removed.map((r) => r.key));
@@ -456,14 +459,16 @@ Backstage installs trick folders at the root of the repo it watches (docs/build-
       return text.replace(declaration(reply), '');
     });
 
+    // The mock: a key of the `query` or `event` map inside `handlers`, never a key nested
+    // deeper (a property some other handler returns).
     update(FILES.mock, (t) => {
-      const start = t.split('\n').findIndex((l) => /const handlers\b/.test(l));
-      if (start < 0) return t;
-      return removeMembers(
-        t,
-        (lines) => [start + 1, lines.findIndex((l, i) => i > start && /^\};/.test(l))],
-        (key) => key === name,
-      ).text;
+      for (const map of ['query', 'event'])
+        t = removeMembers(
+          t,
+          (lines) => mapBody(lines, map),
+          (key) => key === name,
+        ).text;
+      return t;
     });
 
     update(FILES.skill, (t) => {
@@ -492,7 +497,7 @@ Backstage installs trick folders at the root of the repo it watches (docs/build-
       touched.filter((f) => f.endsWith('.py')),
     );
     if (left.length || lint) {
-      const used = [...gone, ...members].filter((w) =>
+      const used = [...new Set([...gone, ...members])].filter((w) =>
         left.some((l) => new RegExp(`\\b${w}\\b`).test(l)),
       );
       console.log(`\nRemove by hand${used.length ? ` (${used.join(', ')} still used)` : ''}:`);
@@ -751,8 +756,9 @@ function manifestJson(manifest) {
 const indentOf = (line) => line.length - line.trimStart().length;
 
 // Removes the function registered with @trick.handler("name"), with the comment right above
-// it. When one function serves several handlers, only that decorator goes.
-function removePyHandler(text, name) {
+// it. When one function serves several handlers, only that decorator goes. onRemove gets the
+// name of a function it removes, so its callers can be listed.
+function removePyHandler(text, name, onRemove = () => {}) {
   const lines = text.split('\n');
   const at = lines.findIndex((l) =>
     new RegExp(`^@trick\\.handler\\(\\s*["']${name}["']\\s*\\)\\s*$`).test(l),
@@ -771,8 +777,22 @@ function removePyHandler(text, name) {
   while (end < lines.length && !/:\s*(?:#.*)?$/.test(lines[end])) end++; // a signature over several lines
   end++;
   while (end < lines.length && (!lines[end].trim() || /^\s/.test(lines[end]))) end++;
+  const fn = /^(?:async\s+)?def\s+(\w+)/.exec(lines[def] ?? '');
+  if (fn) onRemove(fn[1]);
   lines.splice(start, end - start);
   return lines.join('\n');
+}
+
+// The lines inside `<map>: {` of the mock's `const handlers = {...}`: the first one and the
+// one holding its closing brace. [-1, -1] when the mock has no such map.
+function mapBody(lines, map) {
+  const top = lines.findIndex((l) => /const handlers\b/.test(l));
+  if (top < 0) return [-1, -1];
+  const open = lines.findIndex((l, i) => i > top && new RegExp(`^\\s+${map}\\s*:\\s*\\{`).test(l));
+  if (open < 0) return [-1, -1];
+  const indent = indentOf(lines[open]);
+  const close = lines.findIndex((l, i) => i > open && indentOf(l) === indent && /^\s*\}/.test(l));
+  return [open + 1, close];
 }
 
 // Removes the members `match(key, block)` picks from an object literal. region(lines) gives
@@ -799,7 +819,10 @@ function removeMembers(text, region, match) {
       end++;
     }
     const block = lines.slice(i, end).join('\n');
-    if (!match(m[2], block)) continue; // look inside it: the mock nests its handlers
+    if (!match(m[2], block)) {
+      i = end - 1; // never inside it: its own keys are not members of this object
+      continue;
+    }
     let start = i;
     while (
       start > lo &&
