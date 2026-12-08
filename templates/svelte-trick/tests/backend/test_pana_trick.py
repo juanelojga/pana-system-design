@@ -86,6 +86,18 @@ class Replies(TrickTest):
             reply = self.trick.call("unserializable", app_support=self.data)
         self.assertEqual(reply, {"ok": False, "error": GENERIC_ERROR})
 
+    def test_result_cannot_override_ok(self) -> None:
+        trick = Trick()
+        trick.handler("x")(lambda: {"ok": False, "items": []})
+        self.assertEqual(trick.call("x", app_support=self.data), {"ok": True, "items": []})
+
+    def test_non_finite_result_still_valid_json(self) -> None:
+        trick = Trick()
+        trick.handler("x")(lambda: {"v": float("nan")})
+        with mock.patch.object(sys, "stderr", io.StringIO()):
+            reply = trick.call("x", app_support=self.data)
+        self.assertEqual(reply, {"ok": False, "error": GENERIC_ERROR})
+
     def test_unknown_handler(self) -> None:
         self.assertFalse(self.trick.call("nope", app_support=self.data)["ok"])
 
@@ -124,6 +136,8 @@ class Input(TrickTest):
         self.assertEqual(self.reply(1), {"ok": False, "error": "v must be text."})
         self.assertEqual(self.reply(True, kind=int)["ok"], False)
         self.assertEqual(self.reply(1.5, kind=int)["ok"], False)
+        self.assertEqual(self.reply(float("nan"), kind=float)["ok"], False)
+        self.assertEqual(self.reply(float("inf"), kind=float)["ok"], False)
 
     def test_payload_missing_and_default(self) -> None:
         trick = Trick(env={})
@@ -147,6 +161,8 @@ class Input(TrickTest):
         reply = self.reply(param="seven", kind=int)
         self.assertEqual(reply, {"ok": False, "error": "v must be a whole number."})
         self.assertFalse(self.reply(param="maybe", kind=bool)["ok"])
+        self.assertFalse(self.reply(param="nan", kind=float)["ok"])
+        self.assertFalse(self.reply(param="inf", kind=float)["ok"])
 
     def test_param_default_and_unsupported_kind(self) -> None:
         trick = Trick(env={})

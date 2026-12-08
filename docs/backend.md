@@ -136,7 +136,8 @@ from pana_trick import Fail, Result, Trick
 
 # The database schema, one step per entry. Only ever append: never edit a step that shipped.
 MIGRATIONS = [
-    "CREATE TABLE notes(id INTEGER PRIMARY KEY, text TEXT NOT NULL)",
+    # IF NOT EXISTS: installs from before migrations already have this table, at version 0.
+    "CREATE TABLE IF NOT EXISTS notes(id INTEGER PRIMARY KEY, text TEXT NOT NULL)",
 ]
 
 trick = Trick(MIGRATIONS)
@@ -200,7 +201,9 @@ Why this shape:
 
 **Why a copied file and not a package.** The host has no `pip3` or `uv` ([What is on the host](#what-is-on-the-host)), and nothing installs dependencies with a trick. So each trick carries its own copy of `backend/pana_trick.py`, with its tests in `tests/backend/test_pana_trick.py`. `npm run new-trick` copies both from the template. Never edit a copy: change the template's, then run `npm run trick:sync-py` to update every trick in this repo. `npm run check` (and CI) fails when a copy has drifted. A trick outside this repo updates by copying the two files over.
 
-When `app.py` grows, split handlers into modules that import `trick` from `app` (or create the `Trick` in its own module); the manifest does not change.
+When `app.py` grows, create the `Trick` in its own module (say `backend/trick_app.py`), import it from `app.py` and from each handler module, and have `app.py` import the handler modules before `trick.run()`; the manifest does not change. Never import `trick` from `app` itself: Pana runs `app.py` as `__main__`, so `from app import trick` loads a second copy with its own `Trick`, and the handlers registered on it are unknown to the one that runs.
+
+A trick that already shipped with a schema made by `install.sh` has `user_version` 0, so write its first migration with `IF NOT EXISTS`, as above.
 
 ### Rust sketch
 

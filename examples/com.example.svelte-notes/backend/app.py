@@ -10,7 +10,8 @@ from pana_trick import Fail, Result, Trick
 
 # The database schema, one step per entry. Only ever append: never edit a step that shipped.
 MIGRATIONS = [
-    "CREATE TABLE notes(id INTEGER PRIMARY KEY, text TEXT NOT NULL)",
+    # IF NOT EXISTS: installs from before migrations already have this table, at version 0.
+    "CREATE TABLE IF NOT EXISTS notes(id INTEGER PRIMARY KEY, text TEXT NOT NULL)",
 ]
 
 trick = Trick(MIGRATIONS)

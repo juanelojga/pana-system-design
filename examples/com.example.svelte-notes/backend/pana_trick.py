@@ -19,6 +19,7 @@ docs/backend.md.
 """
 
 import json
+import math
 import os
 import sqlite3
 import sys
@@ -64,8 +65,10 @@ _NAMES: Final = {
 
 
 def _matches(value: object, kind: type) -> bool:
-    if kind is float:
-        return isinstance(value, int | float) and not isinstance(value, bool)
+    if kind is float:  # NaN and Infinity are no number a JSON reply can carry
+        if isinstance(value, float):
+            return math.isfinite(value)
+        return isinstance(value, int) and not isinstance(value, bool)
     if kind is int:
         return isinstance(value, int) and not isinstance(value, bool)
     return isinstance(value, kind)
@@ -157,9 +160,12 @@ class Trick:
                 return word in _TRUE
         else:
             try:
-                return kind(raw)
+                value = kind(raw)
             except ValueError:
                 pass
+            else:
+                if _matches(value, kind):  # rejects "nan" and "inf"
+                    return value
         raise Fail(f"{key} must be {_NAMES[kind]}.")
 
     # Storage ------------------------------------------------------------------
@@ -216,8 +222,9 @@ class Trick:
         if fn is None:
             return json.dumps({"ok": False, "error": f"Unknown handler {name!r}."})
         try:
-            result = fn()
-            return json.dumps({"ok": True, **(result or {})})
+            reply = {"ok": True, **(fn() or {})}
+            reply["ok"] = True  # a result's own "ok" never turns success into failure
+            return json.dumps(reply, allow_nan=False)
         except Fail as e:
             return json.dumps({"ok": False, "error": e.message})
         except Exception:  # the detail goes to the log, the person sees something calm
