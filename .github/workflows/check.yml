@@ -20,7 +20,7 @@ jobs:
       - uses: astral-sh/setup-uv@v6
       - run: npm ci
       - run: npm run check
-      - name: Template (scaffold, add a handler, check, test, build)
+      - name: Template (scaffold, add a handler, check, test, build, bump)
         run: |
           npm run new-trick -- com.ci.template "CI template"
           npm run trick:add -- com.ci.template event item_added --field text:string --field done:boolean
@@ -29,6 +29,17 @@ jobs:
           npm run trick:check -- com.ci.template
           npm run trick:test -- com.ci.template
           npm run trick:build -- com.ci.template
+          version() { node -p "require('./com.ci.template/manifest.json').version"; }
+          expect() { [ "$(version)" = "$1" ] || { echo "version is $(version), expected $1"; exit 1; }; }
+          expect 0.1.0
+          npm run trick:bump -- com.ci.template
+          expect 0.1.1
+          npm run trick:bump -- com.ci.template minor
+          expect 0.2.0
+          # What bump.yml runs. A trick new since the ref keeps its version.
+          npm run trick:bump -- --changed-since HEAD
+          expect 0.2.0
+          git diff --exit-code -- '*/manifest.json'
           rm -rf com.ci.template
       - name: Svelte tricks (check, lint, rebuild, gui/ up to date, tests)
         run: |
