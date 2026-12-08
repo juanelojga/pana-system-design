@@ -10,7 +10,7 @@
 //   npm run trick:build -- <trick folder>                 svelte-check, then ui/ → gui/
 //   npm run trick:test -- <trick folder>                  vitest + backend tests
 //   npm run trick:preview -- <trick folder> [--port 8766] built gui/ served like Pana, real handlers
-//   npm run trick:verify -- <trick folder>                check --strict, lint, fails if the committed gui/ is stale
+//   npm run trick:verify -- <trick folder>                check --strict, lint, rebuild, fails if gui/ was stale
 //
 // <trick folder> is a path (examples/com.example.svelte-notes) or an id at the repo root.
 import { spawn, spawnSync } from 'node:child_process';
@@ -571,12 +571,14 @@ Backstage installs trick folders at the root of the repo it watches (docs/build-
   },
 };
 
-// Every file under dir, relative path → contents. Missing dir → empty map.
+// Every file under dir, relative path → contents. Missing dir → empty map. Skips dotfiles
+// (.DS_Store and the like): the build empties gui/ and never writes one.
 function snapshot(dir) {
   const files = new Map();
   if (!existsSync(dir)) return files;
   const walk = (d) => {
     for (const f of readdirSync(d)) {
+      if (f.startsWith('.')) continue;
       const full = join(d, f);
       if (statSync(full).isDirectory()) walk(full);
       else files.set(relative(dir, full), readFileSync(full));
