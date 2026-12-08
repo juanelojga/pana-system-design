@@ -17,6 +17,7 @@ This copies the template to `./com.you.mytrick/` (use `--dir examples` to put it
 com.you.mytrick/                 folder name == manifest id
   manifest.json  SKILL.md  install.sh  uninstall.sh
   scripts/run.sh  backend/app.py   handlers (docs/backend.md)
+  backend/pana_trick.py            the shared handler library: do not edit
   tests/backend/  tests/run.sh     backend tests (python3 only, run on the host too)
   ui/                              the source you edit
     index.html                     theme boot + <!-- pana:design --> + #app + /src/main.ts
@@ -129,13 +130,13 @@ curl -X POST -d '{"text":"Call the plumber"}' http://127.0.0.1:8766/tricks/com.y
 
 The preview has no token, Back bridge, toolbar or media tickets, and no data-changed messages (the page picks changes up on its 10 s poll). Check those on a real Pana: push a branch and install it as a Preview build through Backstage ([testing](testing.md)).
 
-**Code style.** The repo root holds one config for every trick: Prettier (`.prettierrc.json`, with the Svelte plugin), ESLint (`eslint.config.js`: JS, TypeScript and Svelte rules, Prettier wins on formatting), Ruff for Python (`pyproject.toml`) and `.editorconfig`. Before you commit:
+**Code style.** The repo root holds one config for every trick: Prettier (`.prettierrc.json`, with the Svelte plugin), ESLint (`eslint.config.js`: JS, TypeScript and Svelte rules, Prettier wins on formatting), Ruff and mypy for Python (`pyproject.toml`) and `.editorconfig`. Before you commit:
 
 ```bash
 npm run format
 ```
 
-`npm run check` runs every check without writing (it is what CI runs), and `trick:verify` runs the same checks on one trick. Ruff runs through `uvx`, so install [uv](https://docs.astral.sh/uv/); nothing is added to the Pana host, where backends still need only `python3`. Built `gui/` folders, the vendored design system and generated `docs/` are ignored (`.prettierignore`, which ESLint reads too).
+`npm run check` runs every check without writing (it is what CI runs), and `trick:verify` runs the same checks on one trick. For Python that is Ruff (formatting, plus lint rules for likely bugs, modern syntax, naming, unsafe SQL and missing annotations), `mypy --strict` on each trick's `backend/` and `tests/backend/`, and a check that every `backend/pana_trick.py` matches the template's ([backend](backend.md#the-dispatcher-pattern-recommended); `npm run trick:sync-py` updates the copies). Ruff and mypy run through `uvx`, so install [uv](https://docs.astral.sh/uv/); nothing is added to the Pana host, where backends still need only `python3`. Built `gui/` folders, the vendored design system and generated `docs/` are ignored (`.prettierignore`, which ESLint reads too).
 
 ## 7. Release
 

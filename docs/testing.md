@@ -246,6 +246,7 @@ com.example.notes/
   manifest.json  SKILL.md  install.sh  uninstall.sh
   scripts/run.sh            one wrapper for every handler
   backend/app.py            the handlers, as functions
+  backend/pana_trick.py     the shared handler library (do not edit)
   gui/index.html  gui/app.js
   gui/lib/api.js            the only file that touches the SDK
   gui/lib/view.js           pure: data in, screen state out
@@ -253,6 +254,7 @@ com.example.notes/
   tests/run.sh              unit + integration; `e2e` for the browser tests
   tests/backend/test_app.py        backend unit
   tests/backend/test_handlers.py   backend integration + manifest
+  tests/backend/test_pana_trick.py the shared handler library
   tests/gui/*.test.mjs             GUI unit
   tests/e2e/notes.e2e.mjs          end to end
 ```
@@ -265,51 +267,44 @@ BASE=http://localhost:8443/tricks/com.example.notes.beta/ bash tests/run.sh e2e 
 
 **Design for testing.** Most of what makes a trick easy to test is in how it is written, not in the tests:
 
-- **Backend:** one dispatcher ([backend](backend.md#the-dispatcher-pattern-recommended)); handlers are plain functions; every path to the outside (the database, the network, the clock) goes through one small helper a test can replace; `main()` turns any exception into `{"ok": false}`.
+- **Backend:** one dispatcher ([backend](backend.md#the-dispatcher-pattern-recommended)); handlers are plain functions; every path to the outside (the database, the network, the clock) goes through one small helper a test can replace; `trick.run()` turns any exception into `{"ok": false}`.
 - **GUI:** logic in pure modules with no DOM and no SDK; the SDK used in exactly one adapter; the DOM code thin enough that end-to-end tests cover it.
 - **Data:** everything under `$TRICK_APP_SUPPORT`, so a test points it at a temp folder and the real data is never touched. [CODE: the platform's own tests isolate everything in `tmp_path` the same way]
 
 ## 10. Backend unit tests
 
-Load `backend/app.py` by path (no package needed), point `TRICK_APP_SUPPORT` at a temp folder, create the schema with the real `install.sh`, and call `main()` the way the server would. This is the pattern of the one built-in trick with tests, `com.pana.panas`: `importlib` by path, `unittest.mock.patch` on network calls, `redirect_stdout` to capture the JSON. [HOST]
+With [`pana_trick`](backend.md#the-dispatcher-pattern-recommended), import the `trick` from `backend/app.py` and run each handler in-process with `trick.call()`. It points `TRICK_APP_SUPPORT` at a temp folder, encodes the payload as the server does (each value JSON-encoded, params as strings), applies the real migrations and returns the parsed reply, so stdout is checked to be one JSON document too. `tests/run.sh` puts `backend/` on `PYTHONPATH`. This keeps the pattern of the one built-in trick with tests, `com.pana.panas` (in-process calls, `unittest.mock.patch` on network calls), without loading by path or patching `sys.argv`. [HOST]
 
 ```python
 # tests/backend/test_app.py (excerpt)
-ROOT = Path(__file__).resolve().parents[2]
-spec = importlib.util.spec_from_file_location("app", ROOT / "backend" / "app.py")
-app = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(app)
+from app import trick
 
 class AppTest(unittest.TestCase):
-    def setUp(self):
+    def setUp(self) -> None:
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        env = mock.patch.dict(os.environ, {"TRICK_APP_SUPPORT": tmp.name})
-        env.start()
-        self.addCleanup(env.stop)
-        subprocess.run(["bash", "install.sh"], cwd=ROOT, check=True)  # the real schema
+        self.data = tmp.name
 
-    def run_handler(self, name, **env):
-        out = io.StringIO()
-        with mock.patch.dict(os.environ, env), \
-             mock.patch.object(app.sys, "argv", ["app.py", name]), \
-             redirect_stdout(out):
-            app.main()
-        return json.loads(out.getvalue())  # fails unless stdout is one JSON document
+    def test_payload_is_decoded(self) -> None:
+        trick.call("note_added", app_support=self.data, payload={"text": 'say "hi"'})
+        items = trick.call("list_notes", app_support=self.data)["items"]
+        self.assertEqual(items[0]["text"], 'say "hi"')
 
-    def test_payload_is_decoded(self):
-        self.run_handler("note_added", TRICK_PAYLOAD_TEXT=json.dumps('say "hi"'))
-        self.assertEqual(self.run_handler("list_notes")["items"][0]["text"], 'say "hi"')
-
-    def test_crash_becomes_ok_false(self):
-        with mock.patch.object(app, "db", side_effect=RuntimeError("disk full")):
-            self.assertFalse(self.run_handler("list_notes")["ok"])
+    def test_crash_becomes_ok_false(self) -> None:
+        with (
+            mock.patch.object(trick, "db", side_effect=RuntimeError("disk full")),
+            mock.patch("sys.stderr"),
+        ):
+            reply = trick.call("list_notes", app_support=self.data)
+        self.assertFalse(reply["ok"])
 ```
+
+`tests/backend/test_pana_trick.py` ships next to it and tests the library itself (migrations, input checks, the reply envelope), so each trick's copy is checked where it runs.
 
 What to cover in every handler:
 
-- **The happy path**, through `main()` so stdout is checked too.
-- **Payload encoding:** build payloads with `json.dumps(value)`, exactly as the server does, including quotes, newlines and non-ASCII. A hand-written `'"Milk"'` hides decoding bugs.
+- **The happy path**, through `trick.call()` so the reply is checked as Pana reads it.
+- **Payload encoding:** pass real values (quotes, newlines, non-ASCII) and let `trick.call()` JSON-encode them as the server does. A hand-written `'"Milk"'` hides decoding bugs.
 - **Business errors** (blank, too long, not found, not allowed) return `{"ok": false, "error": ...}` with copy a person can read.
 - **Crashes** (patch a helper to raise) still print `{"ok": false}`, never a traceback on stdout.
 - **Shared tricks:** run as a guest with `TRICK_CALLER_ROLE=guest` and a `TRICK_CALLER_EMAIL`, and check the limits you enforce. [CODE: these variables are set by the server]

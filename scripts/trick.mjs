@@ -23,6 +23,7 @@ import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { extname, join, normalize, relative, resolve } from 'node:path';
 import { ROOT } from './lib/paths.mjs';
+import { mypy } from './lib/python.mjs';
 
 const TEMPLATE = join(ROOT, 'templates', 'svelte-trick');
 const BIN = join(ROOT, 'node_modules', '.bin');
@@ -72,7 +73,7 @@ async function build(dir) {
   console.log(`Built ${relative(ROOT, join(dir, 'gui'))}/. Commit it: Pana serves gui/ as is.`);
 }
 
-// ESLint and Prettier on ui/ (root configs), Ruff on the Python backend and tests.
+// ESLint and Prettier on ui/ (root configs), Ruff and mypy on the Python backend and tests.
 function lint(dir) {
   const rel = relative(ROOT, dir);
   console.log(`Linting ${rel}`);
@@ -86,6 +87,7 @@ function lint(dir) {
   }
   run('uvx', ['ruff', 'check', ...py], { cwd: ROOT });
   run('uvx', ['ruff', 'format', '--check', ...py], { cwd: ROOT });
+  if (mypy(dir) !== 0) process.exit(1);
 }
 
 const commands = {
