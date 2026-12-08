@@ -85,21 +85,26 @@ function allTricks() {
   );
 }
 
-function bumpVersion(dir, part) {
+// Bumps every trick in dirs, or none: each version is checked before any manifest is written.
+function bumpVersions(dirs, part) {
   const at = ['major', 'minor', 'patch'].indexOf(part);
-  const file = join(dir, FILES.manifest);
-  const text = readFileSync(file, 'utf8');
-  const manifest = JSON.parse(text);
-  const m = /^(\d+)\.(\d+)\.(\d+)(-.+)?$/.exec(manifest.version ?? '');
-  if (!m) die(`${relative(ROOT, file)}: version "${manifest.version}" is not x.y.z`);
-  const v = m.slice(1, 4).map(Number);
-  // A prerelease comes before its release: 1.2.0-rc.1 bumps to 1.2.0 when every part below
-  // the one bumped is already 0 (semver, as npm version does it).
-  if (!(m[4] && v.slice(at + 1).every((x) => x === 0))) v[at]++;
-  v.fill(0, at + 1);
-  const next = v.join('.');
-  writeFileSync(file, text.replace(/("version"\s*:\s*")[^"]*"/, `$1${next}"`));
-  console.log(`${manifest.id}: ${manifest.version} → ${next}`);
+  const bumps = dirs.map((dir) => {
+    const file = join(dir, FILES.manifest);
+    const text = readFileSync(file, 'utf8');
+    const manifest = JSON.parse(text);
+    const m = /^(\d+)\.(\d+)\.(\d+)(-.+)?$/.exec(manifest.version ?? '');
+    if (!m) die(`${relative(ROOT, file)}: version "${manifest.version}" is not x.y.z`);
+    const v = m.slice(1, 4).map(Number);
+    // A prerelease comes before its release: 1.2.0-rc.1 bumps to 1.2.0 when every part below
+    // the one bumped is already 0 (semver, as npm version does it).
+    if (!(m[4] && v.slice(at + 1).every((x) => x === 0))) v[at]++;
+    v.fill(0, at + 1);
+    return { file, text, manifest, next: v.join('.') };
+  });
+  for (const { file, text, manifest, next } of bumps) {
+    writeFileSync(file, text.replace(/("version"\s*:\s*")[^"]*"/, `$1${next}"`));
+    console.log(`${manifest.id}: ${manifest.version} → ${next}`);
+  }
 }
 
 function run(bin, argv, opts = {}) {
@@ -384,7 +389,7 @@ Backstage installs trick folders at the root of the repo it watches (docs/build-
         'Usage: npm run trick:bump -- <trick folder> [patch|minor|major]\n' +
           '       npm run trick:bump -- --changed-since <ref> [patch|minor|major]',
       );
-    if (!bySince) return bumpVersion(trickDir(args[0]), part);
+    if (!bySince) return bumpVersions([trickDir(args[0])], part);
     // An unknown ref (empty, or the all-zero SHA of a new branch) would bump nothing quietly.
     const ref = spawnSync('git', ['rev-parse', '--verify', '--quiet', `${since}^{commit}`], {
       cwd: ROOT,
@@ -392,7 +397,7 @@ Backstage installs trick folders at the root of the repo it watches (docs/build-
     if (!since || ref.status !== 0) die(`--changed-since: "${since ?? ''}" is not a commit`);
     // A trick that is new since the ref keeps the version it was created with.
     const changed = allTricks().filter((dir) => changedSince(dir, since)?.changed);
-    for (const dir of changed) bumpVersion(dir, part);
+    bumpVersions(changed, part);
     if (!changed.length) console.log(`No trick changed since ${since}.`);
   },
 
