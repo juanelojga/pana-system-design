@@ -19,8 +19,9 @@
     "trick:test": "node scripts/trick.mjs test",
     "trick:preview": "node scripts/trick.mjs preview",
     "trick:verify": "node scripts/trick.mjs verify",
+    "trick:sync-py": "node scripts/py.mjs sync",
     "lint": "eslint .",
-    "lint:py": "uvx ruff check . && uvx ruff format --check .",
+    "lint:py": "node scripts/py.mjs sync --check && uvx ruff check . && uvx ruff format --check . && node scripts/py.mjs typecheck",
     "format": "prettier --write . && uvx ruff format . && uvx ruff check --fix .",
     "format:check": "prettier --check .",
     "check": "npm run format:check && npm run lint && npm run lint:py"

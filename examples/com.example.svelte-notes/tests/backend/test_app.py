@@ -1,43 +1,50 @@
-"""Runs the handlers the way Pana does: a subprocess with TRICK_* variables."""
+"""Unit tests: each handler in-process with trick.call(), against a temp data folder.
+Run with backend/ on the path: bash tests/run.sh."""
 
-import json
-import os
-import subprocess
 import tempfile
 import unittest
+from unittest import mock
 
-ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-RUN = os.path.join(ROOT, "scripts", "run.sh")
+from app import trick
 
 
-class Handlers(unittest.TestCase):
-    def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
+class NotesTest(unittest.TestCase):
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.data = tmp.name
 
-    def tearDown(self):
-        self.tmp.cleanup()
+    def test_add_then_list(self) -> None:
+        added = trick.call("note_added", app_support=self.data, payload={"text": " Milk "})
+        self.assertEqual(added, {"ok": True, "id": 1})
+        listed = trick.call("list_notes", app_support=self.data)
+        self.assertEqual(listed["items"], [{"id": 1, "text": "Milk"}])
 
-    def run_handler(self, kind, name, **values):
-        env = {**os.environ, "TRICK_APP_SUPPORT": self.tmp.name, f"TRICK_{kind}": name}
-        for key, value in values.items():
-            prefix = "TRICK_PAYLOAD_" if kind == "EVENT" else "TRICK_PARAM_"
-            env[prefix + key.upper()] = json.dumps(value) if kind == "EVENT" else str(value)
-        out = subprocess.run(["bash", RUN], env=env, capture_output=True, text=True, check=True)
-        return json.loads(out.stdout)
+    def test_text_is_stored_as_sent(self) -> None:
+        text = 'say "hi"\nñandú'
+        trick.call("note_added", app_support=self.data, payload={"text": text})
+        listed = trick.call("list_notes", app_support=self.data)
+        self.assertEqual(listed["items"][0]["text"], text)
 
-    def test_add_list_remove(self):
-        self.assertEqual(self.run_handler("QUERY", "list_notes"), {"ok": True, "items": []})
-        added = self.run_handler("EVENT", "note_added", text="  Call the plumber ")
-        self.assertTrue(added["ok"])
-        items = self.run_handler("QUERY", "list_notes")["items"]
-        self.assertEqual(items, [{"id": added["id"], "text": "Call the plumber"}])
-        self.assertEqual(self.run_handler("EVENT", "note_removed", id=added["id"]), {"ok": True})
-        self.assertEqual(self.run_handler("QUERY", "list_notes")["items"], [])
+    def test_blank_note_is_a_business_error(self) -> None:
+        reply = trick.call("note_added", app_support=self.data, payload={"text": "   "})
+        self.assertEqual(reply, {"ok": False, "error": "A note needs some text."})
 
-    def test_errors_are_ok_false(self):
-        self.assertFalse(self.run_handler("EVENT", "note_added", text="   ")["ok"])
-        self.assertFalse(self.run_handler("EVENT", "note_removed", id=999)["ok"])
-        self.assertFalse(self.run_handler("QUERY", "nope")["ok"])
+    def test_id_must_be_a_whole_number(self) -> None:
+        reply = trick.call("note_removed", app_support=self.data, payload={"id": "1"})
+        self.assertFalse(reply["ok"])
+
+    def test_removing_a_missing_note(self) -> None:
+        reply = trick.call("note_removed", app_support=self.data, payload={"id": 42})
+        self.assertEqual(reply, {"ok": False, "error": "That note no longer exists."})
+
+    def test_crash_becomes_ok_false(self) -> None:
+        with (
+            mock.patch.object(trick, "db", side_effect=RuntimeError("disk full")),
+            mock.patch("sys.stderr"),
+        ):
+            reply = trick.call("list_notes", app_support=self.data)
+        self.assertFalse(reply["ok"])
 
 
 if __name__ == "__main__":

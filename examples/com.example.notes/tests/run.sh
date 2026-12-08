@@ -7,5 +7,5 @@ cd "$(dirname "$0")/.."
 if [ "$1" = e2e ]; then
   exec node --test tests/e2e/*.e2e.mjs
 fi
-python3 -m unittest discover -s tests/backend
+PYTHONPATH="backend${PYTHONPATH:+:$PYTHONPATH}" python3 -m unittest discover -s tests/backend
 node --test tests/gui/*.test.mjs

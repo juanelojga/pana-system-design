@@ -121,7 +121,7 @@ exec "$DIR/../bin/notes" "$TRICK_EVENT$TRICK_QUERY"   # or: exec python3 "$DIR/a
 
 ### The dispatcher pattern (recommended)
 
-Point every event and query in `manifest.json` at the same wrapper, and route by name in one Python file:
+Point every event and query in `manifest.json` at the same wrapper, and route by name in one Python file built on **`backend/pana_trick.py`**, the small handler library every Python trick in this repo ships:
 
 ```bash
 #!/bin/bash
@@ -132,52 +132,44 @@ exec python3 "$DIR/../backend/app.py" "${TRICK_EVENT:-$TRICK_QUERY}"
 
 ```python
 # backend/app.py
-import json, os, sqlite3, sys
+from pana_trick import Fail, Result, Trick
 
-HANDLERS = {}
+# The database schema, one step per entry. Only ever append: never edit a step that shipped.
+MIGRATIONS = [
+    "CREATE TABLE notes(id INTEGER PRIMARY KEY, text TEXT NOT NULL)",
+]
 
-def handler(name):
-    def register(fn):
-        HANDLERS[name] = fn
-        return fn
-    return register
+trick = Trick(MIGRATIONS)
 
-def payload(key):
-    """An event field. The server JSON-encodes each one, so decode it."""
-    return json.loads(os.environ[f"TRICK_PAYLOAD_{key.upper()}"])
 
-def param(key, default=None):
-    """A query param, always a raw string."""
-    return os.environ.get(f"TRICK_PARAM_{key.upper()}", default)
+@trick.handler("note_added")
+def note_added() -> Result:
+    text = trick.payload("text").strip()  # decoded from JSON, must be a string
+    if not text:
+        raise Fail("A note needs some text.")  # {"ok": false, "error": ...}
+    with trick.db() as conn:  # migrated, one transaction, always closed
+        note_id = conn.execute("INSERT INTO notes(text) VALUES (?)", (text,)).lastrowid
+    return {"id": note_id}  # {"ok": true, "id": ...}
 
-def db():
-    conn = sqlite3.connect(os.path.join(os.environ["TRICK_APP_SUPPORT"], "data.db"))
-    conn.row_factory = sqlite3.Row
-    return conn
 
-@handler("note_added")
-def note_added():
-    with db() as conn:  # commits on success
-        conn.execute("INSERT INTO notes(text) VALUES (?)", (payload("text"),))
-    return {"ok": True}
+@trick.handler("list_notes")
+def list_notes() -> Result:
+    with trick.db() as conn:
+        rows = conn.execute("SELECT id, text FROM notes ORDER BY id").fetchall()
+    return {"items": [dict(r) for r in rows]}
 
-@handler("list_notes")
-def list_notes():
-    rows = db().execute("SELECT id, text FROM notes ORDER BY id").fetchall()
-    return {"ok": True, "items": [dict(r) for r in rows]}
-
-def main():
-    name = sys.argv[1] if len(sys.argv) > 1 else ""
-    fn = HANDLERS.get(name)
-    try:
-        out = fn() if fn else {"ok": False, "error": f"unknown handler {name!r}"}
-    except Exception as e:  # never exit non-zero: the GUI only sees a generic 500
-        print(f"{name}: {e!r}", file=sys.stderr)  # stderr goes to the server log
-        out = {"ok": False, "error": "Something went wrong. Try again."}
-    print(json.dumps(out))
 
 if __name__ == "__main__":
-    main()
+    trick.run()
+```
+
+```bash
+#!/bin/bash
+# install.sh: the data folder and the schema, from MIGRATIONS. Safe to run again.
+set -e
+DIR="$(cd "$(dirname "$0")" && pwd)"
+export TRICK_APP_SUPPORT="${TRICK_APP_SUPPORT:-$HOME/app_support/com.example.notes}"
+python3 "$DIR/backend/app.py" --migrate
 ```
 
 ```json
@@ -185,14 +177,30 @@ if __name__ == "__main__":
 "queries": { "list_notes": { "params": {}, "handler": "scripts/run.sh", "returns": "array" } }
 ```
 
+**What `pana_trick` does.** It is one standard-library file, about 250 lines, fully typed. Its source is [`templates/svelte-trick/backend/pana_trick.py`](../templates/svelte-trick/backend/pana_trick.py).
+
+| API | What it does |
+| --- | --- |
+| `Trick(migrations)` | One trick's handlers, input and database. `migrations` are SQL scripts applied once each, in order, tracked by `PRAGMA user_version`, all in one transaction (a failing step changes nothing). |
+| `@trick.handler(name)` | Registers the handler of an event or query. It returns a dict, sent as `{"ok": true, **result}`, or `None` for `{"ok": true}`. |
+| `raise Fail(message)` | A business error the person sees: `{"ok": false, "error": message}`. |
+| `trick.payload(key, kind=str, *, default=...)` | An event field (`TRICK_PAYLOAD_<KEY>`), JSON-decoded and checked: `str`, `int`, `float`, `bool`, `list`, `dict` (`True` is never an `int`). Missing or wrong becomes a `Fail` with a readable message. |
+| `trick.param(key, kind=str, *, default=...)` | A query param (`TRICK_PARAM_<KEY>`, always a raw string) converted to `str`, `int`, `float` or `bool` (`1/true/yes/on`, `0/false/no/off`). |
+| `trick.db()` | A connection to `$TRICK_APP_SUPPORT/data.db` with migrations applied: commits when the block ends, rolls back if it raises, always closes. Rows are `sqlite3.Row`, foreign keys are on. |
+| `trick.data_dir`, `trick.env`, `trick.log(msg)` | The data folder (created if needed), the handler's environment, and a line in the server log (stderr). |
+| `trick.run()` | The entry point. Prints exactly one JSON document and exits 0, whatever happens: an unknown handler or an exception becomes `{"ok": false}`, with the traceback in the log and "Something went wrong. Try again." for the person. `app.py --migrate` applies migrations, for `install.sh`. |
+| `trick.call(name, app_support=..., payload=..., params=...)` | For tests: runs a handler in-process as Pana would (payload JSON-encoded, params as strings) and returns the parsed reply ([testing §10](testing.md#10-backend-unit-tests)). |
+
 Why this shape:
 
 - **One entry point.** Adding a handler is a decorated function plus a manifest line; no new script or `chmod`.
 - **Errors stay readable.** Every failure returns `{"ok": false, "error": ...}` with exit 0, so the GUI can show it; details go to the server log.
-- **Safe by default.** Helpers decode payloads correctly and SQL uses `?` placeholders.
+- **Safe by default.** Payloads are decoded and type-checked, SQL uses `?` placeholders, connections never leak, and the schema lives in one place.
 - **Testable without Pana:** `TRICK_APP_SUPPORT=/tmp/t TRICK_PAYLOAD_TEXT='"hi"' python3 backend/app.py note_added`.
 
-Create the schema in `install.sh` (`CREATE TABLE IF NOT EXISTS notes(id INTEGER PRIMARY KEY, text TEXT NOT NULL)`), as in [section 7](#7-minimal-example-comexamplenotes-python). When `app.py` grows, split handlers into modules and import them; the manifest does not change.
+**Why a copied file and not a package.** The host has no `pip3` or `uv` ([What is on the host](#what-is-on-the-host)), and nothing installs dependencies with a trick. So each trick carries its own copy of `backend/pana_trick.py`, with its tests in `tests/backend/test_pana_trick.py`. `npm run new-trick` copies both from the template. Never edit a copy: change the template's, then run `npm run trick:sync-py` to update every trick in this repo. `npm run check` (and CI) fails when a copy has drifted. A trick outside this repo updates by copying the two files over.
+
+When `app.py` grows, split handlers into modules that import `trick` from `app` (or create the `Trick` in its own module); the manifest does not change.
 
 ### Rust sketch
 
@@ -263,6 +271,8 @@ Build the static binary on your laptop (`cargo build --release --target x86_64-u
 | **Sandbox** | None. Handlers run as the instance user with the full environment. The only limits are the timeout, the payload size, no shell exposure to callers, and the validator. Treat handler code as fully trusted, and treat payloads and params as untrusted input (always use parameterized SQL). [CODE + DOC] |
 
 ## 7. Minimal example: `com.example.notes` (Python)
+
+This shows the raw contract with one script per handler and no library, which is useful to see what the server really runs. The [`com.example.notes`](../examples/com.example.notes/) folder in this repo is the same trick written the recommended way, with [the dispatcher and `pana_trick`](#the-dispatcher-pattern-recommended).
 
 ```
 com.example.notes/

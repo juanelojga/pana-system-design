@@ -3,4 +3,4 @@
 # GUI tests run from the repo root: npm run trick:test -- <trick folder>
 set -e
 cd "$(dirname "$0")/.."
-python3 -m unittest discover -s tests/backend -v
+PYTHONPATH="backend${PYTHONPATH:+:$PYTHONPATH}" python3 -m unittest discover -s tests/backend -v

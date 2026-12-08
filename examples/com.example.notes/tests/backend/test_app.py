@@ -1,63 +1,48 @@
-"""Unit tests: call handler functions in-process, against a temp data folder."""
+"""Unit tests: each handler in-process with trick.call(), against a temp data folder.
+Run with backend/ on the path: bash tests/run.sh."""
 
-import importlib.util
-import io
 import json
-import os
-import subprocess
 import tempfile
 import unittest
-from contextlib import redirect_stdout
-from pathlib import Path
 from unittest import mock
 
-ROOT = Path(__file__).resolve().parents[2]
-spec = importlib.util.spec_from_file_location("app", ROOT / "backend" / "app.py")
-app = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(app)
+from app import trick
 
 
 class AppTest(unittest.TestCase):
-    def setUp(self):
+    def setUp(self) -> None:
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        env = mock.patch.dict(os.environ, {"TRICK_APP_SUPPORT": tmp.name})
-        env.start()
-        self.addCleanup(env.stop)
-        # The real schema, from the real install.sh.
-        subprocess.run(["bash", "install.sh"], cwd=ROOT, check=True)
+        self.data = tmp.name
 
-    def run_handler(self, name, **env):
-        """Run main() as the server would and return the parsed stdout."""
-        out = io.StringIO()
+    def test_add_then_list(self) -> None:
+        reply = trick.call("note_added", app_support=self.data, payload={"text": "Milk"})
+        self.assertEqual(reply, {"ok": True})
+        items = trick.call("list_notes", app_support=self.data)["items"]
+        self.assertEqual([n["text"] for n in items], ["Milk"])
+
+    def test_payload_is_decoded(self) -> None:
+        trick.call("note_added", app_support=self.data, payload={"text": 'say "hi"'})
+        items = trick.call("list_notes", app_support=self.data)["items"]
+        self.assertEqual(items[0]["text"], 'say "hi"')
+
+    def test_blank_note_is_a_business_error(self) -> None:
+        reply = trick.call("note_added", app_support=self.data, payload={"text": "   "})
+        self.assertEqual(reply, {"ok": False, "error": "A note needs some text."})
+
+    def test_crash_becomes_ok_false(self) -> None:
         with (
-            mock.patch.dict(os.environ, env),
-            mock.patch.object(app.sys, "argv", ["app.py", name]),
-            redirect_stdout(out),
+            mock.patch.object(trick, "db", side_effect=RuntimeError("disk full")),
+            mock.patch("sys.stderr"),
         ):
-            app.main()
-        return json.loads(out.getvalue())  # fails unless stdout is one JSON document
+            reply = trick.call("list_notes", app_support=self.data)
+        self.assertFalse(reply["ok"])
 
-    def test_add_then_list(self):
-        self.assertEqual(self.run_handler("note_added", TRICK_PAYLOAD_TEXT='"Milk"'), {"ok": True})
-        r = self.run_handler("list_notes")
-        self.assertEqual([n["text"] for n in r["items"]], ["Milk"])
+    def test_unknown_handler(self) -> None:
+        self.assertFalse(trick.call("nope", app_support=self.data)["ok"])
 
-    def test_payload_is_decoded(self):
-        self.run_handler("note_added", TRICK_PAYLOAD_TEXT=json.dumps('say "hi"'))
-        self.assertEqual(self.run_handler("list_notes")["items"][0]["text"], 'say "hi"')
-
-    def test_blank_note_is_a_business_error(self):
-        r = self.run_handler("note_added", TRICK_PAYLOAD_TEXT='"   "')
-        self.assertEqual(r, {"ok": False, "error": "A note needs some text."})
-
-    def test_crash_becomes_ok_false(self):
-        with mock.patch.object(app, "db", side_effect=RuntimeError("disk full")):
-            r = self.run_handler("list_notes")
-        self.assertFalse(r["ok"])
-
-    def test_unknown_handler(self):
-        self.assertFalse(self.run_handler("nope")["ok"])
+    def test_reply_is_one_json_document(self) -> None:
+        json.loads(trick.respond("nope"))  # what Pana reads from stdout
 
 
 if __name__ == "__main__":
