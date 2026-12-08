@@ -376,7 +376,7 @@ Short, specific, calm: a title and one sentence, names and numbers, no exclamati
 
 ## 15. Performance
 
-- No build step and no framework are needed. Link only the components you use.
+- No build step and no framework are needed. Link only the components you use. If you want one, [Svelte, Vite and TypeScript tricks](svelte.md) compiles to plain files in `gui/` and keeps every rule on this page.
 - Pause polling, animations and timers while `document.hidden`: the frame stays alive when closed (section 4).
 - Update only what changed; skip a render when the data did not change.
 - Ask the backend for what the screen shows (a page, a summary), not everything. The whole payload must fit in about 2 MB anyway. [SRV]

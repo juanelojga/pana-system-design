@@ -2,14 +2,35 @@
   "name": "pana-system-design",
   "private": true,
   "type": "module",
+  "exports": {
+    "./vite": {
+      "types": "./scripts/vite/pana-trick.d.mts",
+      "default": "./scripts/vite/pana-trick.mjs"
+    }
+  },
   "scripts": {
     "shots": "node scripts/capture-screenshots.mjs",
     "docs": "node scripts/generate-docs.mjs",
     "trick": "node scripts/build-trick.mjs",
-    "all": "npm run shots && npm run docs && npm run trick"
+    "all": "npm run shots && npm run docs && npm run trick",
+    "new-trick": "node scripts/trick.mjs new",
+    "trick:dev": "node scripts/trick.mjs dev",
+    "trick:build": "node scripts/trick.mjs build",
+    "trick:test": "node scripts/trick.mjs test",
+    "trick:preview": "node scripts/trick.mjs preview",
+    "trick:verify": "node scripts/trick.mjs verify"
   },
   "devDependencies": {
+    "@sveltejs/vite-plugin-svelte": "^7.3.3",
+    "@testing-library/svelte": "^5.4.2",
+    "@tsconfig/svelte": "^5.0.9",
+    "jsdom": "^29.1.1",
     "marked": "^18.4.0",
-    "playwright": "^1.65.2"
+    "playwright": "^1.65.2",
+    "svelte": "^5.60.2",
+    "svelte-check": "^4.7.9",
+    "typescript": "^6.0.3",
+    "vite": "^8.4.2",
+    "vitest": "^5.1.2"
   }
 }
