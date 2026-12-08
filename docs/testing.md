@@ -473,8 +473,9 @@ This repo's workflow is [`.github/workflows/check.yml`](../.github/workflows/che
 | Step | What it runs |
 | --- | --- |
 | Code style | `npm run check`: Prettier, ESLint, and for Python `pana_trick.py` in sync, Ruff and `mypy --strict` |
+| Generated files | `npm run docs` and `npm run trick`, then fails if `docs/` or the showcase's `gui/` changed: generated files must match the pinned design system |
 | Template | Scaffolds a throwaway trick from `templates/svelte-trick/`, adds an event, a query and a component with `trick:add`, then `trick:check`, `trick:test` and `trick:build`, so a broken template fails here and not in your next trick |
-| Svelte tricks | For each `*/ui` and `examples/*/ui`: `trick:verify` (`trick:check --strict`, lint, rebuild, `gui/` must match git) and `trick:test` |
+| Svelte tricks | For each `*/ui` and `examples/*/ui`: `trick:verify` (`trick:check --strict`, lint, rebuild, the committed `gui/` must match `ui/`) and `trick:test` |
 | Plain-JS tricks | Each `*/tests/run.sh` |
 
 The checkout uses `fetch-depth: 0` so `trick:check` can warn when a branch changed a trick's `version` since it left `origin/release/next`.
@@ -508,7 +509,7 @@ Pin the versions to the host's, so a test never passes in CI on a feature the ho
 
 ## 16. Pre-install checklist
 
-- [ ] Svelte template: `npm run trick:verify -- <folder>` passes (`trick:check --strict`, lint, a rebuilt `gui/` that matches git) and so does `npm run trick:test -- <folder>`.
+- [ ] Svelte template: `npm run trick:verify -- <folder>` passes (`trick:check --strict`, lint, a rebuilt `gui/` that matches `ui/`) and so does `npm run trick:test -- <folder>`.
 - [ ] `bash tests/run.sh` passes: backend unit, backend integration (manifest included) and GUI unit tests.
 - [ ] End-to-end tests pass against the mock locally and against `<id>.beta` on the host.
 - [ ] Every handler runs by hand against a temp data folder and prints valid JSON in under 30 s.
