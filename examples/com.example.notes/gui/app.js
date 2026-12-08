@@ -11,18 +11,23 @@ export function start(trick, root = document) {
     const s = await load(api);
     root.body.dataset.state = s.status;
     status.textContent = s.status === 'empty' ? 'No notes yet.' : s.message || '';
-    list.replaceChildren(...s.items.map((n) => {
-      const li = root.createElement('li');
-      li.textContent = n.text;
-      return li;
-    }));
+    list.replaceChildren(
+      ...s.items.map((n) => {
+        const li = root.createElement('li');
+        li.textContent = n.text;
+        return li;
+      }),
+    );
   }
 
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     const input = form.elements.text;
     const err = validate(input.value);
-    if (err) { status.textContent = err; return; }
+    if (err) {
+      status.textContent = err;
+      return;
+    }
     await api.addNote(input.value.trim());
     input.value = '';
     await refresh();

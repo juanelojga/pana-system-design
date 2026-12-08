@@ -1,7 +1,12 @@
 """Integration tests: run handlers exactly as the server does (bash, env vars, cwd,
 30 s limit, one JSON document on stdout), plus the manifest checks the validator
 and the server make."""
-import json, os, subprocess, tempfile, unittest
+
+import json
+import os
+import subprocess
+import tempfile
+import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -18,8 +23,9 @@ def call(kind, name, data, app_support):
     else:
         env["TRICK_QUERY"] = name
         env.update({f"TRICK_PARAM_{k.upper()}": str(v) for k, v in data.items()})
-    p = subprocess.run(["bash", spec["handler"]], cwd=ROOT, env=env,
-                       capture_output=True, text=True, timeout=30)
+    p = subprocess.run(
+        ["bash", spec["handler"]], cwd=ROOT, env=env, capture_output=True, text=True, timeout=30
+    )
     assert p.returncode == 0, f"{name} exited {p.returncode}: {p.stderr}"
     return json.loads(p.stdout)  # the server's "invalid JSON" check
 
@@ -49,7 +55,9 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual(MANIFEST["id"], ROOT.name.removesuffix(".beta"))
 
     def test_scripts_exist_and_are_executable(self):
-        scripts = [s["handler"] for k in ("events", "queries") for s in MANIFEST.get(k, {}).values()]
+        scripts = [
+            s["handler"] for k in ("events", "queries") for s in MANIFEST.get(k, {}).values()
+        ]
         for path in scripts + ["install.sh", "uninstall.sh"]:
             self.assertTrue(os.access(ROOT / path, os.X_OK), f"{path} missing or not executable")
 

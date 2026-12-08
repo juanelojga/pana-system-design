@@ -7,11 +7,32 @@
 //   #template/<id>        a full-screen template
 const view = document.getElementById('view');
 const icon = (name, cls = 'pana-icon pana-icon--sm') => window.PanaIcons.svg(name, cls);
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const esc = (s) =>
+  String(s ?? '').replace(
+    /[&<>"']/g,
+    (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
+  );
 
 // Overlays need room inside their frame to open.
-const TALL = new Set(['alertdialog', 'bottomsheet', 'calendar', 'commandpalette', 'contextmenu', 'dateinput', 'dialog',
-  'dropdown', 'filteroverflow', 'infotip', 'multiselector', 'popover', 'selector', 'timeinput', 'toast', 'tooltip', 'typeahead']);
+const TALL = new Set([
+  'alertdialog',
+  'bottomsheet',
+  'calendar',
+  'commandpalette',
+  'contextmenu',
+  'dateinput',
+  'dialog',
+  'dropdown',
+  'filteroverflow',
+  'infotip',
+  'multiselector',
+  'popover',
+  'selector',
+  'timeinput',
+  'toast',
+  'tooltip',
+  'typeahead',
+]);
 
 let data = null;
 let loadError = null;
@@ -19,10 +40,19 @@ let filter = { category: 'All', query: '' };
 const frames = new Set();
 
 export function start() {
-  window.onPanaTheme = (theme) => frames.forEach((f) => {
-    try { f.contentDocument.documentElement.dataset.theme = theme; } catch { /* not loaded yet */ }
+  window.onPanaTheme = (theme) =>
+    frames.forEach((f) => {
+      try {
+        f.contentDocument.documentElement.dataset.theme = theme;
+      } catch {
+        /* not loaded yet */
+      }
+    });
+  window.addEventListener('hashchange', () => {
+    render();
+    view.focus({ preventScroll: true });
+    window.scrollTo(0, 0);
   });
-  window.addEventListener('hashchange', () => { render(); view.focus({ preventScroll: true }); window.scrollTo(0, 0); });
   render();
   load();
 }
@@ -51,7 +81,8 @@ function render() {
   const r = route();
   if (r.kind === 'component') return renderComponent(data.components.find((c) => c.id === r.id));
   if (r.kind === 'foundation' && r.id === 'tokens') return renderTokens();
-  if (r.kind === 'foundation' && r.id === 'base') return renderGalleryPage('base', 'Base', data.foundations[1].summary);
+  if (r.kind === 'foundation' && r.id === 'base')
+    return renderGalleryPage('base', 'Base', data.foundations[1].summary);
   if (r.kind === 'template') return renderTemplate(data.templates.find((t) => t.id === r.id));
   renderHome();
 }
@@ -59,7 +90,8 @@ function render() {
 // ---------- states ----------
 
 function renderLoading() {
-  const row = (i) => `<div class="pana-skeleton" aria-hidden="true" style="--pana-skeleton-width: 100%; --pana-skeleton-height: 48px; --pana-skeleton-index: ${i}"></div>`;
+  const row = (i) =>
+    `<div class="pana-skeleton" aria-hidden="true" style="--pana-skeleton-width: 100%; --pana-skeleton-height: 48px; --pana-skeleton-index: ${i}"></div>`;
   view.innerHTML = `<div class="page page--narrow" aria-busy="true" aria-label="Loading components">
     <div class="skeleton-list">${[0, 1, 2, 3, 4, 5].map(row).join('')}</div></div>`;
 }
@@ -74,7 +106,11 @@ function renderError() {
       </div>
       <div class="pana-empty-state__actions"><button type="button" class="pana-button pana-button--primary" id="retry">Try again</button></div>
     </div></div>`;
-  document.getElementById('retry').addEventListener('click', () => { loadError = null; render(); load(); });
+  document.getElementById('retry').addEventListener('click', () => {
+    loadError = null;
+    render();
+    load();
+  });
 }
 
 function renderNotFound(what) {
@@ -93,13 +129,20 @@ function renderNotFound(what) {
 
 function entries() {
   const all = [
-    ...data.foundations.map((f) => ({ ...f, category: 'Foundations', href: `#foundation/${f.id}` })),
+    ...data.foundations.map((f) => ({
+      ...f,
+      category: 'Foundations',
+      href: `#foundation/${f.id}`,
+    })),
     ...data.components.map((c) => ({ ...c, href: `#component/${c.id}` })),
     ...data.templates.map((t) => ({ ...t, category: 'Templates', href: `#template/${t.id}` })),
   ];
   const q = filter.query.trim().toLowerCase();
-  return all.filter((e) => (filter.category === 'All' || e.category === filter.category)
-    && (!q || `${e.title} ${e.id} ${e.summary}`.toLowerCase().includes(q)));
+  return all.filter(
+    (e) =>
+      (filter.category === 'All' || e.category === filter.category) &&
+      (!q || `${e.title} ${e.id} ${e.summary}`.toLowerCase().includes(q)),
+  );
 }
 
 function renderHome() {
@@ -123,13 +166,22 @@ function renderHome() {
     </div>
     <div id="results"></div>
   </div>`;
-  view.querySelectorAll('.pana-tab').forEach((tab) => tab.addEventListener('click', () => {
-    filter.category = tab.dataset.value;
-    view.querySelectorAll('.pana-tab').forEach((t) => (t === tab ? t.setAttribute('aria-current', 'true') : t.removeAttribute('aria-current')));
-    renderResults();
-  }));
+  view.querySelectorAll('.pana-tab').forEach((tab) =>
+    tab.addEventListener('click', () => {
+      filter.category = tab.dataset.value;
+      view
+        .querySelectorAll('.pana-tab')
+        .forEach((t) =>
+          t === tab ? t.setAttribute('aria-current', 'true') : t.removeAttribute('aria-current'),
+        );
+      renderResults();
+    }),
+  );
   const q = document.getElementById('q');
-  q.addEventListener('input', () => { filter.query = q.value; renderResults(); });
+  q.addEventListener('input', () => {
+    filter.query = q.value;
+    renderResults();
+  });
   renderResults();
 }
 
@@ -145,16 +197,26 @@ function renderResults() {
       </div></div>`;
     return;
   }
-  const groups = data.categories.map((cat) => [cat, list.filter((e) => e.category === cat)]).filter(([, l]) => l.length);
-  box.innerHTML = groups.map(([cat, items]) => `<section class="pana-group" aria-labelledby="g-${esc(cat)}">
+  const groups = data.categories
+    .map((cat) => [cat, list.filter((e) => e.category === cat)])
+    .filter(([, l]) => l.length);
+  box.innerHTML = groups
+    .map(
+      ([cat, items]) => `<section class="pana-group" aria-labelledby="g-${esc(cat)}">
     <h2 class="pana-group__label" id="g-${esc(cat)}">${esc(cat)} · ${items.length}</h2>
     <div class="pana-group__card">
-      ${items.map((e) => `<a class="pana-group__row" href="${e.href}">
+      ${items
+        .map(
+          (e) => `<a class="pana-group__row" href="${e.href}">
         <span class="row-text"><span>${esc(e.title)}</span><br><small class="row-summary">${esc(e.summary)}</small></span>
         ${icon('arrow-right-01', 'pana-icon pana-icon--sm pana-group__chevron')}
-      </a>`).join('')}
+      </a>`,
+        )
+        .join('')}
     </div>
-  </section>`).join('');
+  </section>`,
+    )
+    .join('');
 }
 
 // ---------- component detail ----------
@@ -162,7 +224,8 @@ function renderResults() {
 function renderComponent(c) {
   if (!c) return renderNotFound('component');
   const mode = sessionStorage.getItem('showcase-mode') || 'examples';
-  const link = (id) => `<a class="pana-link" href="#component/${id}">${esc(data.components.find((x) => x.id === id)?.title || id)}</a>`;
+  const link = (id) =>
+    `<a class="pana-link" href="#component/${id}">${esc(data.components.find((x) => x.id === id)?.title || id)}</a>`;
   view.innerHTML = `<div class="page">
     <div class="page__head">
       <h1>${esc(c.title)}</h1>
@@ -187,12 +250,16 @@ function renderComponent(c) {
     if (m === 'spec') {
       panel.innerHTML = `<div class="pana-markdown" role="document">${c.readme}</div>`;
     } else {
-      panel.innerHTML = c.sections.map((s, si) => `<section class="section">
+      panel.innerHTML = c.sections
+        .map(
+          (s, si) => `<section class="section">
         <h2>${esc(s.title)}</h2>
         ${s.intro ? `<p>${esc(s.intro)}</p>` : ''}
         ${s.examples.map((ex, ei) => exampleCard(c.id, s, ex, `${si}-${ei}`)).join('')}
         ${s.notes.map((n) => `<p>${esc(n)}</p>`).join('')}
-      </section>`).join('');
+      </section>`,
+        )
+        .join('');
       mountExamples(panel, c);
     }
   };
@@ -203,11 +270,16 @@ function renderComponent(c) {
 
 // segmentedcontrol.js dispatches `change`; keep clicks working if it ever does not.
 function wireSegmentedFallback(show) {
-  view.querySelectorAll('.pana-segmented__item').forEach((b) => b.addEventListener('click', () => {
-    if (sessionStorage.getItem('showcase-mode') === b.dataset.value) return;
-    view.querySelectorAll('.pana-segmented__item').forEach((o) => { o.setAttribute('aria-checked', String(o === b)); o.tabIndex = o === b ? 0 : -1; });
-    show(b.dataset.value);
-  }));
+  view.querySelectorAll('.pana-segmented__item').forEach((b) =>
+    b.addEventListener('click', () => {
+      if (sessionStorage.getItem('showcase-mode') === b.dataset.value) return;
+      view.querySelectorAll('.pana-segmented__item').forEach((o) => {
+        o.setAttribute('aria-checked', String(o === b));
+        o.tabIndex = o === b ? 0 : -1;
+      });
+      show(b.dataset.value);
+    }),
+  );
 }
 
 function exampleCard(id, section, ex, key) {
@@ -224,14 +296,24 @@ function exampleCard(id, section, ex, key) {
 
 function mountExamples(panel, c) {
   const byKey = {};
-  c.sections.forEach((s, si) => s.examples.forEach((ex, ei) => { byKey[`${si}-${ei}`] = { ex, page: s.page }; }));
-  panel.querySelectorAll('[data-copy]').forEach((btn) => btn.addEventListener('click', () => copy(byKey[btn.dataset.copy].ex.html)));
-  const io = new IntersectionObserver((list) => list.forEach((entry) => {
-    if (!entry.isIntersecting) return;
-    io.unobserve(entry.target);
-    const { ex, page } = byKey[entry.target.dataset.key];
-    loadFrame(entry.target.querySelector('iframe'), page, ex.html);
-  }), { rootMargin: '400px 0px' });
+  c.sections.forEach((s, si) =>
+    s.examples.forEach((ex, ei) => {
+      byKey[`${si}-${ei}`] = { ex, page: s.page };
+    }),
+  );
+  panel
+    .querySelectorAll('[data-copy]')
+    .forEach((btn) => btn.addEventListener('click', () => copy(byKey[btn.dataset.copy].ex.html)));
+  const io = new IntersectionObserver(
+    (list) =>
+      list.forEach((entry) => {
+        if (!entry.isIntersecting) return;
+        io.unobserve(entry.target);
+        const { ex, page } = byKey[entry.target.dataset.key];
+        loadFrame(entry.target.querySelector('iframe'), page, ex.html);
+      }),
+    { rootMargin: '400px 0px' },
+  );
   panel.querySelectorAll('.example').forEach((el) => io.observe(el));
 }
 
@@ -255,15 +337,23 @@ ${assets.scripts}
 
 function loadFrame(frame, page, html) {
   frames.add(frame);
-  frame.addEventListener('load', () => {
-    const doc = frame.contentDocument;
-    if (!doc) return;
-    // Links inside examples must not navigate the frame away.
-    doc.addEventListener('click', (e) => { if (e.target.closest('a[href]')) e.preventDefault(); });
-    const fit = () => { frame.style.height = `${Math.max(doc.documentElement.scrollHeight, 80)}px`; };
-    new ResizeObserver(fit).observe(doc.body);
-    fit();
-  }, { once: true });
+  frame.addEventListener(
+    'load',
+    () => {
+      const doc = frame.contentDocument;
+      if (!doc) return;
+      // Links inside examples must not navigate the frame away.
+      doc.addEventListener('click', (e) => {
+        if (e.target.closest('a[href]')) e.preventDefault();
+      });
+      const fit = () => {
+        frame.style.height = `${Math.max(doc.documentElement.scrollHeight, 80)}px`;
+      };
+      new ResizeObserver(fit).observe(doc.body);
+      fit();
+    },
+    { once: true },
+  );
   frame.srcdoc = frameDoc(page, html);
 }
 
@@ -272,7 +362,10 @@ async function copy(text) {
     await navigator.clipboard.writeText(text);
     window.PanaToast?.show({ message: 'Markup copied', duration: 2500 });
   } catch {
-    window.PanaToast?.show({ message: 'Copy is blocked here. Select the code instead.', duration: 4000 });
+    window.PanaToast?.show({
+      message: 'Copy is blocked here. Select the code instead.',
+      duration: 4000,
+    });
   }
 }
 
@@ -305,32 +398,47 @@ function renderTemplate(t) {
 
 function watchFullFrame(frame) {
   frames.add(frame);
-  frame.addEventListener('load', () => {
-    const doc = frame.contentDocument;
-    const fit = () => { frame.style.height = `${doc.documentElement.scrollHeight}px`; };
-    new ResizeObserver(fit).observe(doc.body);
-    fit();
-  }, { once: true });
+  frame.addEventListener(
+    'load',
+    () => {
+      const doc = frame.contentDocument;
+      const fit = () => {
+        frame.style.height = `${doc.documentElement.scrollHeight}px`;
+      };
+      new ResizeObserver(fit).observe(doc.body);
+      fit();
+    },
+    { once: true },
+  );
 }
 
 function renderTokens() {
   const groups = {};
   for (const t of data.tokens) (groups[t.group] ||= []).push(t);
   const isColor = (v) => /^(#|rgb|hsl|color)/i.test(v || '');
-  const value = (v) => `<span class="tokens__value">${isColor(v) ? `<span class="swatch" style="background:${esc(v)}"></span>` : ''}<code>${esc(v)}</code></span>`;
+  const value = (v) =>
+    `<span class="tokens__value">${isColor(v) ? `<span class="swatch" style="background:${esc(v)}"></span>` : ''}<code>${esc(v)}</code></span>`;
   view.innerHTML = `<div class="page">
     <div class="page__head"><h1>Tokens</h1>
       <p>Every color, space, radius, font, shadow and motion value comes from one of these. Use the variable, never the raw value.</p></div>
-    ${Object.entries(groups).map(([g, list]) => `<section class="section">
+    ${Object.entries(groups)
+      .map(
+        ([g, list]) => `<section class="section">
       <h2>${esc(g)} · ${list.length}</h2>
       <div class="tokens-wrap"><table class="tokens">
         <thead><tr><th>Token</th><th>Light</th><th>Dark</th></tr></thead>
-        <tbody>${list.map((t) => `<tr>
+        <tbody>${list
+          .map(
+            (t) => `<tr>
           <td><code>${esc(t.name)}</code></td>
           <td>${value(t.light)}</td>
           <td>${t.dark === t.light ? '<span class="row-summary">same</span>' : value(t.dark)}</td>
-        </tr>`).join('')}</tbody>
+        </tr>`,
+          )
+          .join('')}</tbody>
       </table></div>
-    </section>`).join('')}
+    </section>`,
+      )
+      .join('')}
   </div>`;
 }

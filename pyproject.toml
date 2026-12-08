@@ -1,0 +1,9 @@
+# Lint and format settings for trick backends (no Python package here).
+# Run: npm run lint:py (uses `uvx ruff`; tricks themselves need only python3).
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+extend-exclude = ["vendor", "node_modules", "docs", "*.md"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B"]

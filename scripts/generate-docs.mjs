@@ -7,7 +7,8 @@ import { DATA, DESIGN, DOCS, INDEX, RELEASE, TAG, TEMPLATES, sourceUrl } from '.
 
 const catalog = JSON.parse(readFileSync(join(DATA, 'catalog.json'), 'utf8'));
 const components = Object.values(catalog.components);
-const byCategory = (cat) => components.filter((c) => c.category === cat).sort((a, b) => a.title.localeCompare(b.title));
+const byCategory = (cat) =>
+  components.filter((c) => c.category === cat).sort((a, b) => a.title.localeCompare(b.title));
 const CATEGORIES = INDEX.categories.filter((c) => byCategory(c).length);
 
 mkdirSync(join(DOCS, 'components'), { recursive: true });
@@ -34,7 +35,8 @@ function rewriteLinks(md, id) {
     let m;
     if ((m = path.match(/^\.\.\/([a-z0-9-]+)\/README\.md$/))) return `](${m[1]}.md${anchor})`;
     if (path === 'README.md' || path === '') return `](${id}.md${anchor})`;
-    if ((m = path.match(/^\.\.\/\.\.\/templates\/([a-z0-9-]+)\//))) return `](../templates/${m[1]}.md)`;
+    if ((m = path.match(/^\.\.\/\.\.\/templates\/([a-z0-9-]+)\//)))
+      return `](../templates/${m[1]}.md)`;
     // Anything else (gallery pages, css, js): link to the source at the pinned tag.
     const resolved = new URL(path, `https://x/design/components/${id}/`).pathname.slice(1);
     return `](${sourceUrl(resolved)}${anchor})`;
@@ -45,22 +47,26 @@ function componentPage(c) {
   const readmePath = join(DESIGN, 'components', c.id, 'README.md');
   let readme = readFileSync(readmePath, 'utf8');
   readme = readme.replace(/^# .*\n+/, '').replace(/^Gallery: .*\n+/m, '');
-  readme = rewriteLinks(readme, c.id).replace(/^(#+) /gm, '#$1 ').trim();
+  readme = rewriteLinks(readme, c.id)
+    .replace(/^(#+) /gm, '#$1 ')
+    .trim();
 
   const usedBy = components.filter((o) => o.requires.includes(c.id)).map((o) => link(o.id));
   const files = [...c.css, ...c.js].map((f) => `[\`${f}\`](${sourceUrl(`design/${f}`)})`);
 
-  const gallery = c.sections.map((s) => {
-    const parts = [`### ${s.title}${s.page ? ` (\`${s.page}\`)` : ''}`];
-    if (s.intro) parts.push(s.intro);
-    for (const ex of s.examples) {
-      if (s.examples.length > 1 || ex.label !== s.title) parts.push(`#### ${ex.label}`);
-      if (ex.note) parts.push(`_${ex.note}_`);
-      parts.push(fence(ex.html));
-    }
-    for (const n of s.notes) parts.push(`> ${n}`);
-    return parts.join('\n\n');
-  }).join('\n\n');
+  const gallery = c.sections
+    .map((s) => {
+      const parts = [`### ${s.title}${s.page ? ` (\`${s.page}\`)` : ''}`];
+      if (s.intro) parts.push(s.intro);
+      for (const ex of s.examples) {
+        if (s.examples.length > 1 || ex.label !== s.title) parts.push(`#### ${ex.label}`);
+        if (ex.note) parts.push(`_${ex.note}_`);
+        parts.push(fence(ex.html));
+      }
+      for (const n of s.notes) parts.push(`> ${n}`);
+      return parts.join('\n\n');
+    })
+    .join('\n\n');
 
   return `# ${c.title}
 
@@ -96,7 +102,12 @@ for (const c of components) writeFileSync(join(DOCS, 'components', `${c.id}.md`)
 // Templates
 for (const t of TEMPLATES) {
   const dir = join(DESIGN, 'templates', t.id);
-  const readme = existsSync(join(dir, 'README.md')) ? readFileSync(join(dir, 'README.md'), 'utf8').replace(/^# .*\n+/, '').replace(/^(#+) /gm, '#$1 ').trim() : '';
+  const readme = existsSync(join(dir, 'README.md'))
+    ? readFileSync(join(dir, 'README.md'), 'utf8')
+        .replace(/^# .*\n+/, '')
+        .replace(/^(#+) /gm, '#$1 ')
+        .trim()
+    : '';
   const html = readFileSync(join(dir, 'index.html'), 'utf8');
   const uses = [...new Set([...html.matchAll(/components\/([a-z0-9-]+)\//g)].map((m) => m[1]))];
   const body = `# ${t.title} template (\`${t.id}\`)
@@ -133,12 +144,16 @@ ${catalog.tokens.length} tokens in ${Object.keys(groups).length} groups. Values 
 
 ${shots('tokens', 'screenshots')}
 
-${Object.entries(groups).map(([g, list]) => `## ${g}
+${Object.entries(groups)
+  .map(
+    ([g, list]) => `## ${g}
 
 | Token | Light | Dark |
 | --- | --- | --- |
 ${list.map((t) => `| \`${t.name}\`${t.comment ? `<br><sub>${t.comment.replace(/\|/g, '\\|')}</sub>` : ''} | ${cell(t.light)} | ${t.dark === t.light ? 'same' : cell(t.dark)} |`).join('\n')}
-`).join('\n')}
+`,
+  )
+  .join('\n')}
 ## Base styles
 
 [\`css/base.css\`](${sourceUrl('design/css/base.css')}) styles native elements (headings, paragraphs, links, \`pana-link\`) and layout utilities. See its gallery:
@@ -158,6 +173,7 @@ ${banner}
 - **[Building a trick GUI](frontend.md)**: the SDK, refresh, navigation, deep links, the iframe, security, local mocks
 - **[Building a trick backend](backend.md)**: handlers, manifest fields, languages (Python, Rust, …)
 - **[Testing a trick](testing.md)**: validation, handlers, logs, the dev loop, Backstage test builds, unit, integration and end-to-end tests, CI, common mistakes
+- **[Svelte, Vite and TypeScript tricks](svelte.md)**: a template and \`npm run new-trick\`, compiled to plain JS in \`gui/\`
 - [Tokens](tokens.md): ${catalog.tokens.length} \`--pana-*\` custom properties in ${Object.keys(groups).length} groups
 - ${components.length} components in ${CATEGORIES.length} categories, below
 - ${TEMPLATES.length} full-screen templates: ${TEMPLATES.map((t) => `[${t.title}](templates/${t.id}.md)`).join(', ')}
@@ -165,12 +181,19 @@ ${banner}
 
 Each component page has light and dark screenshots, its files and dependencies, the full spec (when to use it, example, variants, accessibility) and the literal markup of every gallery example.
 
-${CATEGORIES.map((cat) => `## ${cat}
+${CATEGORIES.map(
+  (cat) => `## ${cat}
 
 | Component | What it is | Preview |
 | --- | --- | --- |
-${byCategory(cat).map((c) => `| [${c.title}](components/${c.id}.md) | ${c.summary} | <img src="screenshots/${c.id}-light.png" width="160" alt=""> |`).join('\n')}
-`).join('\n')}
+${byCategory(cat)
+  .map(
+    (c) =>
+      `| [${c.title}](components/${c.id}.md) | ${c.summary} | <img src="screenshots/${c.id}-light.png" width="160" alt=""> |`,
+  )
+  .join('\n')}
+`,
+).join('\n')}
 ## Templates
 
 | Template | Preview |
@@ -187,4 +210,6 @@ npm run all   # screenshots + data/catalog.json, then docs, then the trick
 `;
 writeFileSync(join(DOCS, 'README.md'), index);
 
-console.log(`Wrote ${components.length} component pages, ${TEMPLATES.length} template pages, tokens.md and README.md.`);
+console.log(
+  `Wrote ${components.length} component pages, ${TEMPLATES.length} template pages, tokens.md and README.md.`,
+);

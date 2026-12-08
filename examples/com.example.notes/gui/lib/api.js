@@ -1,7 +1,7 @@
 // The only file that knows about the SDK. Tests pass a stub with the same shape.
 export function createApi(trick) {
   async function call(request) {
-    const r = await request;                 // the SDK throws on non-2xx
+    const r = await request; // the SDK throws on non-2xx
     if (r && r.ok === false) throw new Error(r.error || 'Something went wrong');
     return r;
   }
