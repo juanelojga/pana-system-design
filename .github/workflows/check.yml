@@ -1,0 +1,35 @@
+# Code style and Svelte trick checks. Backstage ignores GitHub checks
+# (docs/testing.md §14): this only guards merges.
+name: check
+on:
+  push:
+    branches: [main]
+  pull_request:
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { submodules: true } # the design system, vendored into each gui/
+      - uses: actions/setup-node@v4
+        with: { node-version: '22', cache: npm }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - uses: astral-sh/setup-uv@v6
+      - run: npm ci
+      - run: npm run check
+      - name: Svelte tricks (lint, rebuild, gui/ up to date, tests)
+        run: |
+          for ui in */ui/vite.config.ts examples/*/ui/vite.config.ts; do
+            [ -e "$ui" ] || continue
+            t="${ui%/ui/vite.config.ts}"
+            echo "== $t"
+            npm run trick:verify -- "$t"
+            npm run trick:test -- "$t"
+          done
+      - name: Plain-JS trick tests
+        run: |
+          for t in */tests/run.sh examples/*/tests/run.sh; do
+            [ -e "$t" ] || continue
+            echo "== $t"; bash "$t"
+          done

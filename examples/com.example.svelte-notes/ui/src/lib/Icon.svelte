@@ -6,4 +6,5 @@
 </script>
 
 <!-- Trusted markup from the design system; never pass data into {@html}. -->
+<!-- eslint-disable-next-line svelte/no-at-html-tags -->
 {@html iconSvg(name, cls)}

@@ -18,9 +18,9 @@ cpSync(DESIGN, join(GUI, 'design'), { recursive: true });
 // the external scripts at the end of <body>, so each example renders alone.
 function pageAssets(page) {
   const html = readFileSync(join(DESIGN, 'gallery', `${page}.html`), 'utf8');
-  const head = (html.match(/<head>([\s\S]*?)<\/head>/) || [, ''])[1]
+  const head = (html.match(/<head>([\s\S]*?)<\/head>/)?.[1] ?? '')
     .replace(/<meta[^>]*>|<title>[\s\S]*?<\/title>/g, '').trim();
-  const body = (html.match(/<body[^>]*>([\s\S]*?)<\/body>/) || [, ''])[1];
+  const body = html.match(/<body[^>]*>([\s\S]*?)<\/body>/)?.[1] ?? '';
   const scripts = [...body.matchAll(/<script\s+src="[^"]+"><\/script>/g)].map((m) => m[0]);
   return { head, scripts: scripts.join('\n') };
 }

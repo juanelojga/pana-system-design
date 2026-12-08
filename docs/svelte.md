@@ -42,7 +42,7 @@ Backstage installs trick folders that sit at the **root** of the repo it watches
 | `npm run trick:build -- <folder>` | `svelte-check` (fails on warnings), then `vite build` into `gui/`. |
 | `npm run trick:test -- <folder>` | vitest on `ui/`, then `tests/run.sh` (backend). |
 | `npm run trick:preview -- <folder>` | Serves the **built** `gui/` under `/tricks/<id>/` the way Pana does, and runs the real handlers. |
-| `npm run trick:verify -- <folder>` | Rebuilds and fails if `gui/` differs from what git has: run it before you push. |
+| `npm run trick:verify -- <folder>` | Lints and format-checks the trick, rebuilds, and fails if `gui/` differs from what git has: run it before you push. |
 
 `<folder>` is a path such as `examples/com.example.svelte-notes`, or an id at the repo root. `.claude/launch.json` has `svelte-notes-dev` and `svelte-notes-preview` entries to copy for your trick.
 
@@ -129,9 +129,17 @@ curl -X POST -d '{"text":"Call the plumber"}' http://127.0.0.1:8766/tricks/com.y
 
 The preview has no token, Back bridge, toolbar or media tickets, and no data-changed messages (the page picks changes up on its 10 s poll). Check those on a real Pana: push a branch and install it as a Preview build through Backstage ([testing](testing.md)).
 
+**Code style.** The repo root holds one config for every trick: Prettier (`.prettierrc.json`, with the Svelte plugin), ESLint (`eslint.config.js`: JS, TypeScript and Svelte rules, Prettier wins on formatting), Ruff for Python (`pyproject.toml`) and `.editorconfig`. Before you commit:
+
+```bash
+npm run format
+```
+
+`npm run check` runs every check without writing (it is what CI runs), and `trick:verify` runs the same checks on one trick. Ruff runs through `uvx`, so install [uv](https://docs.astral.sh/uv/); nothing is added to the Pana host, where backends still need only `python3`. Built `gui/` folders, the vendored design system and generated `docs/` are ignored (`.prettierignore`, which ESLint reads too).
+
 ## 7. Release
 
-1. `npm run trick:verify -- <folder>`: rebuilds and fails if `gui/` is not what you are about to commit.
+1. `npm run trick:verify -- <folder>`: lints, rebuilds and fails if `gui/` is not what you are about to commit. CI (`.github/workflows/check.yml`) runs it on every pull request.
 2. Bump `version` in `manifest.json`.
 3. Commit `ui/` and `gui/` together, then push. Backstage installs `main` on Production, `release/next` on Development, any other branch on Preview.
 

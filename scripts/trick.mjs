@@ -5,7 +5,7 @@
 //   npm run trick:build -- <trick folder>                 svelte-check, then ui/ → gui/
 //   npm run trick:test -- <trick folder>                  vitest + backend tests
 //   npm run trick:preview -- <trick folder> [--port 8766] built gui/ served like Pana, real handlers
-//   npm run trick:verify -- <trick folder>                fails if the committed gui/ is stale
+//   npm run trick:verify -- <trick folder>                lint + format check, fails if the committed gui/ is stale
 //
 // <trick folder> is a path (examples/com.example.svelte-notes) or an id at the repo root.
 import { spawn, spawnSync } from 'node:child_process';
@@ -53,6 +53,22 @@ async function build(dir) {
   console.log(`Built ${relative(ROOT, join(dir, 'gui'))}/. Commit it: Pana serves gui/ as is.`);
 }
 
+// ESLint and Prettier on ui/ (root configs), Ruff on the Python backend and tests.
+function lint(dir) {
+  const rel = relative(ROOT, dir);
+  console.log(`Linting ${rel}`);
+  run(join(BIN, 'eslint'), [join(rel, 'ui')], { cwd: ROOT });
+  run(join(BIN, 'prettier'), ['--check', join(rel, 'ui')], { cwd: ROOT });
+  const py = ['backend', 'tests'].map((d) => join(rel, d)).filter((d) => existsSync(join(ROOT, d)));
+  if (!py.length) return;
+  if (spawnSync('uvx', ['--version'], { stdio: 'ignore' }).status !== 0) {
+    console.warn('uvx not found: skipping Ruff (install uv: https://docs.astral.sh/uv/).');
+    return;
+  }
+  run('uvx', ['ruff', 'check', ...py], { cwd: ROOT });
+  run('uvx', ['ruff', 'format', '--check', ...py], { cwd: ROOT });
+}
+
 const commands = {
   async new() {
     const [id, name = id?.split('.').pop()] = args;
@@ -98,6 +114,7 @@ const commands = {
 
   async verify() {
     const dir = trickDir(args[0]);
+    lint(dir);
     await build(dir);
     const gui = relative(ROOT, join(dir, 'gui'));
     const r = spawnSync('git', ['status', '--porcelain', '--', gui], { cwd: ROOT, encoding: 'utf8' });
