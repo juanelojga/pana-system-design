@@ -24,7 +24,7 @@ jobs:
         # fetch-depth 0: compare with the commit before the push.
         with: { submodules: true, fetch-depth: 0 }
       - uses: actions/setup-node@v4
-        with: { node-version: '22', cache: npm }
+        with: { node-version-file: .nvmrc, cache: npm }
       - run: npm ci
       - name: Bump every trick changed by the push
         env:

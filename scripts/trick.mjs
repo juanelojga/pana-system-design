@@ -10,7 +10,7 @@
 //   npm run trick:build -- <trick folder>                 svelte-check, then ui/ → gui/
 //   npm run trick:test -- <trick folder>                  vitest + backend tests
 //   npm run trick:preview -- <trick folder> [--port 8766] built gui/ served like Pana, real handlers
-//   npm run trick:verify -- <trick folder>                check --strict, lint, fails if the committed gui/ is stale
+//   npm run trick:verify -- <trick folder>                check --strict, lint, rebuild, fails if gui/ was stale
 //
 // <trick folder> is a path (examples/com.example.svelte-notes) or an id at the repo root.
 import { spawn, spawnSync } from 'node:child_process';
@@ -401,19 +401,27 @@ Backstage installs trick folders at the root of the repo it watches (docs/build-
     if (!changed.length) console.log(`No trick changed since ${since}.`);
   },
 
+  // Fails when the gui/ on disk was stale, so it works before the first commit too.
+  // In CI the checkout is clean, so the gui/ on disk is the committed one.
   async verify() {
     const dir = trickDir(args[0]);
     runCheck(dir, { strict: true, base: flags.base });
     lint(dir);
-    await build(dir);
     const gui = relative(ROOT, join(dir, 'gui'));
+    const before = snapshot(join(dir, 'gui'));
+    await build(dir);
+    const stale = diffSnapshots(before, snapshot(join(dir, 'gui')));
+    if (stale.length)
+      die(
+        `${gui}/ was out of date with ui/ and has been rebuilt. Commit it with ui/:\n  ` +
+          stale.join('\n  '),
+      );
     const r = spawnSync('git', ['status', '--porcelain', '--', gui], {
       cwd: ROOT,
       encoding: 'utf8',
     });
-    if (r.stdout.trim())
-      die(`${gui}/ is out of date with ui/. Commit the rebuilt files:\n${r.stdout}`);
-    console.log(`${gui}/ matches ui/.`);
+    if (r.stdout.trim()) console.warn(`${gui}/ matches ui/ but is not committed yet: commit both.`);
+    else console.log(`${gui}/ matches ui/.`);
   },
 
   async preview() {
@@ -483,9 +491,16 @@ Backstage installs trick folders at the root of the repo it watches (docs/build-
     }).listen(port, '127.0.0.1', () => {
       console.log(`Preview of the built gui/: ${origin}${prefix}?theme=light`);
       console.log(`Handlers run for real, with data in ${data}`);
-      console.log(
-        `Add a note like the agent would: curl -X POST -d '{"text":"hi"}' ${origin}${prefix}_api/events/note_added`,
-      );
+      const [event, def] = Object.entries(manifest.events ?? {})[0] ?? [];
+      if (event) {
+        const SAMPLE = { string: 'hi', integer: 1, number: 1.5, boolean: true };
+        const body = Object.fromEntries(
+          Object.entries(def.schema ?? {}).map(([k, t]) => [k, SAMPLE[t] ?? '']),
+        );
+        console.log(
+          `Send an event like the agent would: curl -X POST -d '${JSON.stringify(body)}' ${origin}${prefix}_api/events/${event}`,
+        );
+      }
     });
 
     async function respond(req, res) {
@@ -555,6 +570,29 @@ Backstage installs trick folders at the root of the repo it watches (docs/build-
     }
   },
 };
+
+// Every file under dir, relative path → contents. Missing dir → empty map. Skips dotfiles
+// (.DS_Store and the like): the build empties gui/ and never writes one.
+function snapshot(dir) {
+  const files = new Map();
+  if (!existsSync(dir)) return files;
+  const walk = (d) => {
+    for (const f of readdirSync(d)) {
+      if (f.startsWith('.')) continue;
+      const full = join(d, f);
+      if (statSync(full).isDirectory()) walk(full);
+      else files.set(relative(dir, full), readFileSync(full));
+    }
+  };
+  walk(dir);
+  return files;
+}
+
+// The paths added, removed or changed between two snapshots.
+function diffSnapshots(a, b) {
+  const paths = new Set([...a.keys(), ...b.keys()]);
+  return [...paths].filter((p) => !a.has(p) || !b.has(p) || !a.get(p).equals(b.get(p))).sort();
+}
 
 // A JSON value on one line, with spaces inside objects: { "a": 1, "b": {} }.
 function oneLine(value) {
