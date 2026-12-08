@@ -109,7 +109,18 @@ const commands = {
     for (const file of walk(dest)) {
       const text = readFileSync(file, 'utf8');
       if (text.includes('__ID__') || text.includes('__NAME__')) {
-        writeFileSync(file, text.replaceAll('__ID__', id).replaceAll('__NAME__', name));
+        // The id is safe everywhere (checked above); the name is escaped for where it lands.
+        const ext = extname(file);
+        const safeName =
+          ext === '.json'
+            ? JSON.stringify(name).slice(1, -1)
+            : ext === '.html'
+              ? name.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
+              : name;
+        writeFileSync(
+          file,
+          text.replaceAll('__ID__', id).replaceAll('__NAME__', () => safeName),
+        );
       }
       if (file.endsWith('.sh')) chmodSync(file, 0o755);
     }
@@ -214,8 +225,26 @@ const commands = {
     const json = (res, status, body) =>
       res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
     const prefix = `/tricks/${id}/`;
+    // Param and payload keys become TRICK_PARAM_<KEY> / TRICK_PAYLOAD_<KEY> env names.
+    const ENV_KEY = /^\w+$/;
 
     createServer(async (req, res) => {
+      try {
+        await respond(req, res);
+      } catch (error) {
+        console.error(error);
+        if (!res.headersSent) json(res, 500, { error: 'preview server error' });
+        else res.end();
+      }
+    }).listen(port, '127.0.0.1', () => {
+      console.log(`Preview of the built gui/: ${origin}${prefix}?theme=light`);
+      console.log(`Handlers run for real, with data in ${data}`);
+      console.log(
+        `Add a note like the agent would: curl -X POST -d '{"text":"hi"}' ${origin}${prefix}_api/events/note_added`,
+      );
+    });
+
+    async function respond(req, res) {
       const url = new URL(req.url, origin);
       if (url.pathname === '/') return res.writeHead(302, { location: prefix }).end();
       if (url.pathname === '/sdk/trick.v3.js')
@@ -234,7 +263,11 @@ const commands = {
         const extra = {};
         if (kind === 'queries') {
           extra.TRICK_QUERY = name;
-          for (const [k, v] of url.searchParams) extra[`TRICK_PARAM_${k.toUpperCase()}`] = v;
+          for (const [k, v] of url.searchParams) {
+            if (!ENV_KEY.test(k) || v.includes('\0'))
+              return json(res, 400, { error: `bad param ${JSON.stringify(k)}` });
+            extra[`TRICK_PARAM_${k.toUpperCase()}`] = v;
+          }
         } else {
           if (req.method !== 'POST') return json(res, 405, { error: 'POST only' });
           let body = '';
@@ -245,6 +278,11 @@ const commands = {
           } catch {
             return json(res, 400, { error: 'bad JSON' });
           }
+          if (!payload || typeof payload !== 'object' || Array.isArray(payload))
+            return json(res, 400, { error: 'the payload must be a JSON object' });
+          const badKey = Object.keys(payload).find((k) => !ENV_KEY.test(k));
+          if (badKey !== undefined)
+            return json(res, 400, { error: `bad payload key ${JSON.stringify(badKey)}` });
           const missing = Object.keys(def.schema || {}).filter((k) => !(k in payload));
           if (missing.length) return json(res, 400, { error: `missing ${missing.join(', ')}` });
           extra.TRICK_EVENT = name;
@@ -270,13 +308,7 @@ const commands = {
           'cache-control': 'no-cache',
         })
         .end(body);
-    }).listen(port, '127.0.0.1', () => {
-      console.log(`Preview of the built gui/: ${origin}${prefix}?theme=light`);
-      console.log(`Handlers run for real, with data in ${data}`);
-      console.log(
-        `Add a note like the agent would: curl -X POST -d '{"text":"hi"}' ${origin}${prefix}_api/events/note_added`,
-      );
-    });
+    }
   },
 };
 

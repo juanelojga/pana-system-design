@@ -17,6 +17,8 @@ export class NotesStore {
   #last = '';
   #inflight: Promise<void> | null = null;
   #again = false;
+  /** Bumped by remove(): a load that started before it may still list the removed note. */
+  #generation = 0;
 
   constructor(api: Api) {
     this.#api = api;
@@ -44,8 +46,13 @@ export class NotesStore {
   };
 
   async #load() {
+    const generation = this.#generation;
     try {
       const items = await this.#api.listNotes();
+      if (generation !== this.#generation) {
+        this.#again = true; // outdated: load once more instead
+        return;
+      }
       const key = JSON.stringify(items);
       if (key !== this.#last) {
         this.#last = key;
@@ -60,11 +67,16 @@ export class NotesStore {
     }
   }
 
+  /** Remove a note, then refetch either way: on failure it may already be gone. */
   async remove(id: number) {
-    await this.#api.removeNote(id);
-    this.items = this.items.filter((n) => n.id !== id);
-    this.#last = JSON.stringify(this.items);
-    void this.refresh();
+    try {
+      await this.#api.removeNote(id);
+      this.#generation++;
+      this.items = this.items.filter((n) => n.id !== id);
+      this.#last = JSON.stringify(this.items);
+    } finally {
+      void this.refresh();
+    }
   }
 
   /** Start listening for changes. Returns the cleanup function (use it from onMount). */

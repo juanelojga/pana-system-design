@@ -56,6 +56,45 @@ describe('NotesStore', () => {
     expect(listNotes.mock.calls.length).toBeLessThanOrEqual(3);
   });
 
+  it('refetches after a failed remove, so a note already gone disappears', async () => {
+    let items = [{ id: 1, text: 'a' }];
+    const api = fakeApi(async () => items);
+    api.removeNote = vi.fn().mockRejectedValue(new Error('That note no longer exists.'));
+    const store = new NotesStore(api);
+    await store.refresh();
+    items = [];
+    await expect(store.remove(1)).rejects.toThrow();
+    await vi.waitFor(() => expect(store.items).toEqual([]));
+  });
+
+  it('ignores a load that started before a remove', async () => {
+    const both = [
+      { id: 1, text: 'a' },
+      { id: 2, text: 'b' },
+    ];
+    let release!: () => void;
+    let calls = 0;
+    const store = new NotesStore(
+      fakeApi(async () => {
+        calls++;
+        if (calls === 1) return both;
+        if (calls === 2) {
+          await new Promise<void>((r) => (release = r));
+          return both; // sent before the remove: still lists note 1
+        }
+        return [{ id: 2, text: 'b' }];
+      }),
+    );
+    await store.refresh();
+    const slow = store.refresh();
+    await store.remove(1);
+    release();
+    await slow;
+    expect(store.items).toEqual([{ id: 2, text: 'b' }]);
+    await vi.waitFor(() => expect(calls).toBeGreaterThanOrEqual(3));
+    expect(store.items).toEqual([{ id: 2, text: 'b' }]);
+  });
+
   it('refreshes on mano-trick-data-changed for this trick only', async () => {
     const listNotes = vi.fn(async () => []);
     const store = new NotesStore(fakeApi(listNotes));

@@ -5,6 +5,7 @@ TRICK_PARAM_<KEY> is a string); the result is one JSON object on stdout.
 Try it: TRICK_APP_SUPPORT=/tmp/t TRICK_PAYLOAD_TEXT='"hi"' python3 backend/app.py note_added
 """
 
+import contextlib
 import json
 import os
 import sqlite3
@@ -29,13 +30,19 @@ def param(key, default=None):
     return os.environ.get(f"TRICK_PARAM_{key.upper()}", default)
 
 
+@contextlib.contextmanager
 def db():
+    """A connection that commits on success, rolls back on error, and always closes."""
     folder = os.environ["TRICK_APP_SUPPORT"]
     os.makedirs(folder, exist_ok=True)
     conn = sqlite3.connect(os.path.join(folder, "data.db"))
-    conn.row_factory = sqlite3.Row
-    conn.execute("CREATE TABLE IF NOT EXISTS notes(id INTEGER PRIMARY KEY, text TEXT NOT NULL)")
-    return conn
+    try:
+        conn.row_factory = sqlite3.Row
+        conn.execute("CREATE TABLE IF NOT EXISTS notes(id INTEGER PRIMARY KEY, text TEXT NOT NULL)")
+        with conn:
+            yield conn
+    finally:
+        conn.close()
 
 
 @handler("note_added")
@@ -44,23 +51,24 @@ def note_added():
     if not text:
         return {"ok": False, "error": "A note needs some text."}
     with db() as conn:
-        cur = conn.execute("INSERT INTO notes(text) VALUES (?)", (text,))
-    return {"ok": True, "id": cur.lastrowid}
+        note_id = conn.execute("INSERT INTO notes(text) VALUES (?)", (text,)).lastrowid
+    return {"ok": True, "id": note_id}
 
 
 @handler("note_removed")
 def note_removed():
     note_id = int(payload("id"))
     with db() as conn:
-        cur = conn.execute("DELETE FROM notes WHERE id = ?", (note_id,))
-    if cur.rowcount == 0:
+        removed = conn.execute("DELETE FROM notes WHERE id = ?", (note_id,)).rowcount
+    if removed == 0:
         return {"ok": False, "error": "That note no longer exists."}
     return {"ok": True}
 
 
 @handler("list_notes")
 def list_notes():
-    rows = db().execute("SELECT id, text FROM notes ORDER BY id").fetchall()
+    with db() as conn:
+        rows = conn.execute("SELECT id, text FROM notes ORDER BY id").fetchall()
     return {"ok": True, "items": [dict(r) for r in rows]}
 
 

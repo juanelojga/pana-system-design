@@ -24,11 +24,14 @@
 
   function askRemove(note: Note) {
     pending = note;
+    // returnValue outlives a close: Escape would otherwise reuse the last 'confirm'.
+    dialog.returnValue = '';
     dialog.showModal();
   }
 
   async function onDialogClose() {
     const note = pending;
+    pending = null;
     if (dialog.returnValue !== 'confirm' || !note) return;
     removing = note.id;
     try {
