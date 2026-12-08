@@ -146,7 +146,8 @@ export function check(dir, { strict = false, ci = false, base = 'origin/release/
   if (git('rev-parse', '--verify', '--quiet', base).status === 0) {
     const old = git('show', `${base}:${path}/manifest.json`);
     if (old.status === 0) {
-      const changed =
+      // What ships to the host: the files Pana serves or runs, and the manifest itself.
+      const filesChanged =
         git(
           'diff',
           '--quiet',
@@ -156,14 +157,18 @@ export function check(dir, { strict = false, ci = false, base = 'origin/release/
           `${path}/backend`,
           `${path}/SKILL.md`,
           `${path}/scripts`,
+          `${path}/install.sh`,
+          `${path}/uninstall.sh`,
         ).status !== 0;
-      let oldVersion;
+      let oldManifest;
       try {
-        oldVersion = JSON.parse(old.stdout).version;
+        oldManifest = JSON.parse(old.stdout);
       } catch {
-        oldVersion = undefined;
+        oldManifest = {};
       }
-      if (changed && oldVersion === manifest.version)
+      const withoutVersion = (m) => JSON.stringify({ ...m, version: undefined });
+      const changed = filesChanged || withoutVersion(oldManifest) !== withoutVersion(manifest);
+      if (changed && oldManifest.version === manifest.version)
         (ci ? errors : warnings).push(
           `version is still ${manifest.version} but the trick changed since ${base}: npm run trick:bump -- ${path}`,
         );

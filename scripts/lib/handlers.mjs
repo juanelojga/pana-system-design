@@ -24,6 +24,26 @@ export const TODO = 'TODO(trick:add)';
 
 export const NAME = /^[a-z][a-z0-9_]*$/;
 
+// trick:add writes `def <name>()` at the top level of backend/app.py, so a handler name must
+// not be a Python keyword or rebind a name the module already defines or imports.
+const PY_KEYWORDS = new Set(
+  'and as assert async await break class continue def del elif else except finally for from global if import in is lambda nonlocal not or pass raise return try while with yield match case type'.split(
+    ' ',
+  ),
+);
+
+/** Why `name` cannot be a Python function in `appPy`, or null when it can. */
+export function pythonClash(name, appPy) {
+  if (PY_KEYWORDS.has(name)) return `"${name}" is a Python keyword`;
+  const defined = new RegExp(
+    `^(?:(?:async\\s+)?def\\s+${name}\\b|class\\s+${name}\\b|${name}\\s*[:=]|(?:from\\s+\\S+\\s+)?import\\b.*\\b${name}\\b)`,
+    'm',
+  );
+  if (appPy !== null && defined.test(appPy))
+    return `backend/app.py already defines or imports "${name}"`;
+  return null;
+}
+
 export const FILES = {
   manifest: 'manifest.json',
   api: 'ui/src/lib/api.ts',

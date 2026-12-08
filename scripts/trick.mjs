@@ -35,6 +35,7 @@ import {
   NAME,
   namesIn,
   parseFields,
+  pythonClash,
   snippets,
 } from './lib/handlers.mjs';
 import { INDEX } from './lib/paths.mjs';
@@ -50,8 +51,14 @@ const args = [];
 for (let i = 0; i < rest.length; i++) {
   if (!rest[i].startsWith('--')) args.push(rest[i]);
   else if (BOOLEAN.has(rest[i].slice(2))) flags[rest[i].slice(2)] = true;
-  else if (rest[i] === '--field') flags.field.push(rest[++i]);
-  else flags[rest[i].slice(2)] = rest[++i];
+  else if (rest[i] === '--field') {
+    const spec = rest[++i];
+    if (spec === undefined || spec.startsWith('--')) {
+      console.error('--field needs a value, like --field text:string');
+      process.exit(1);
+    }
+    flags.field.push(spec);
+  } else flags[rest[i].slice(2)] = rest[++i];
 }
 
 function die(msg) {
@@ -198,7 +205,12 @@ const commands = {
     }
     if (flags.description) {
       const skill = join(dest, 'SKILL.md');
-      const oneLine = flags.description.replace(/\s+/g, ' ').trim();
+      const plain = flags.description.replace(/\s+/g, ' ').trim();
+      // Quote it when YAML would read it as anything but a plain string (a colon, a #, ...).
+      const oneLine =
+        /: | #|^[-?:,[\]{}#&*!|>'"%@`]|[:\s]$/.test(plain) || plain === ''
+          ? JSON.stringify(plain)
+          : plain;
       writeFileSync(
         skill,
         readFileSync(skill, 'utf8').replace(/^description:.*$/m, () => `description: ${oneLine}`),
@@ -274,6 +286,9 @@ Backstage installs trick folders at the root of the repo it watches (docs/build-
     const n = namesIn(dir);
     if ([...n.events, ...n.queries, ...(n.backend ?? [])].includes(name))
       die(`"${name}" already exists in this trick`);
+    const appPy = join(dir, 'backend', 'app.py');
+    const clash = pythonClash(name, existsSync(appPy) ? readFileSync(appPy, 'utf8') : null);
+    if (clash) die(`${clash}: pick another name`);
 
     const code = snippets(kind, name, fields, returns);
     const touched = [];
@@ -500,17 +515,21 @@ Backstage installs trick folders at the root of the repo it watches (docs/build-
   },
 };
 
+// A JSON value on one line, with spaces inside objects: { "a": 1, "b": {} }.
+function oneLine(value) {
+  if (value && typeof value === 'object' && !Array.isArray(value)) {
+    const pairs = Object.entries(value).map(([k, v]) => `${JSON.stringify(k)}: ${oneLine(v)}`);
+    return pairs.length ? `{ ${pairs.join(', ')} }` : '{}';
+  }
+  return JSON.stringify(value);
+}
+
 // manifest.json in the template's style: one line per event and query.
 function manifestJson(manifest) {
   const lines = Object.entries(manifest).map(([key, value]) => {
     if ((key === 'events' || key === 'queries') && value && typeof value === 'object') {
       const entries = Object.entries(value).map(
-        ([name, def]) =>
-          `    ${JSON.stringify(name)}: ${JSON.stringify(def)
-            .replace(/([{,])"/g, '$1 "')
-            .replace(/":/g, '": ')
-            .replace(/}/g, ' }')
-            .replace(/\{ \}/g, '{}')}`,
+        ([name, def]) => `    ${JSON.stringify(name)}: ${oneLine(def)}`,
       );
       return `  ${JSON.stringify(key)}: {\n${entries.join(',\n')}\n  }`;
     }
