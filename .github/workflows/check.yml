@@ -14,12 +14,18 @@ jobs:
         # fetch-depth 0: trick:check compares each trick with origin/release/next.
         with: { submodules: true, fetch-depth: 0 }
       - uses: actions/setup-node@v4
-        with: { node-version: '22', cache: npm }
+        with: { node-version-file: .nvmrc, cache: npm }
       - uses: actions/setup-python@v5
         with: { python-version: '3.12' }
       - uses: astral-sh/setup-uv@v6
       - run: npm ci
       - run: npm run check
+      - name: Generated docs and showcase match the pinned design system
+        run: |
+          npm run docs
+          npm run trick
+          stale=$(git status --porcelain -- docs/README.md docs/components docs/templates docs/tokens.md com.juanelojga.design-showcase/gui)
+          [ -z "$stale" ] || { echo "$stale"; echo "Run npm run docs && npm run trick, then commit the result."; exit 1; }
       - name: Template (scaffold, add and remove handlers, check, test, build, bump)
         run: |
           npm run new-trick -- com.ci.template "CI template"

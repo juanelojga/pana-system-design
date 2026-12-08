@@ -109,7 +109,7 @@ Then preview the built trick with the real handlers:
 1. Create a branch from `release/next` (never commit to `main` or `release/next` directly).
 2. Commit `ui/` and `gui/` together. Commit only when Juan asks. Leave `version` in `manifest.json` alone: `.github/workflows/bump.yml` bumps it when the PR merges into `release/next`, and again on release to `main`.
 3. Open the PR against `release/next`.
-5. Tell Juan:
+4. Tell Juan:
    - Backstage installs the branch on the Preview channel as `<id>.beta`.
    - After he merges, Development picks it up.
    - Once it is installed, he can ask Pana to use the trick from chat. With his OK, the `ask-pana` skill can do this. This is the only test of `SKILL.md`.

@@ -209,7 +209,7 @@ Before you commit, the strict check must pass. It fails on any `TODO(trick:add)`
 
 ```bash
 npm run format
-npm run trick:verify -- com.you.todo     # trick:check --strict, lint, rebuild, gui/ must match git
+npm run trick:verify -- com.you.todo     # trick:check --strict, lint, rebuild, gui/ must match ui/
 ```
 
 ## 10. Release
@@ -255,6 +255,6 @@ More: [testing §15](testing.md#15-common-mistakes) and the [pre-install checkli
 | `npm run trick:preview -- <f>` | The built `gui/` and the real handlers, served under `/tricks/<id>/`. |
 | `npm run trick:bump -- <f> [patch\|minor\|major]` | Bump `version` in `manifest.json`. Merges bump patch for you. |
 | `npm run trick:bump -- --changed-since <ref>` | Bump every trick that changed since `<ref>`, as `bump.yml` does. |
-| `npm run trick:verify -- <f>` | `check --strict`, lint, rebuild, and fail if `gui/` differs from git. |
+| `npm run trick:verify -- <f>` | `check --strict`, lint, rebuild, and fail if `gui/` was stale; warns while `gui/` is uncommitted. |
 
 `<f>` is the trick folder: a path, or an id at the repo root.
