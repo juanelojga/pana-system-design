@@ -286,11 +286,11 @@ Backstage installs trick folders at the root of the repo it watches (docs/build-
     const clash = pythonClash(name, existsSync(appPy) ? readFileSync(appPy, 'utf8') : null);
     if (clash) die(`${clash}: pick another name`);
     const apiTs = join(dir, FILES.api);
-    if (
-      !flags['no-gui'] &&
-      existsSync(apiTs) &&
-      new RegExp(`^\\s*${camel(name)}\\s*:`, 'm').test(readFileSync(apiTs, 'utf8'))
-    )
+    // Only the members of the object createApi returns: from `return {` to the pana:api marker.
+    const apiBody = existsSync(apiTs)
+      ? (/return\s*\{([\s\S]*?)pana:api\b/.exec(readFileSync(apiTs, 'utf8'))?.[1] ?? '')
+      : '';
+    if (!flags['no-gui'] && new RegExp(`^\\s*${camel(name)}\\s*:`, 'm').test(apiBody))
       die(`${FILES.api} already has a member ${camel(name)}: pick another name`);
 
     const code = snippets(kind, name, fields, returns);

@@ -54,11 +54,10 @@ export function pythonClash(name, appPy) {
 
 /** The names that top-level imports bind: `import a.b` binds a, `from x import a as b` binds b. */
 function importedNames(appPy) {
-  // `from x import (\n a,\n b,\n)` → `from x import a, b,`
-  const flat = appPy.replace(
-    /\bimport\s*\(([^)]*)\)/g,
-    (_, names) => `import ${names.replace(/\s+/g, ' ')}`,
-  );
+  // `from x import (\n a,\n b,\n)` → `from x import a, b,`; backslash-continued lines are joined.
+  const flat = appPy
+    .replace(/\\\r?\n/g, ' ')
+    .replace(/\bimport\s*\(([^)]*)\)/g, (_, names) => `import ${names.replace(/\s+/g, ' ')}`);
   const bound = new Set();
   for (const [, from, list] of flat.matchAll(/^(from\s+\S+\s+)?import\s+([^#\n]+)/gm)) {
     for (const part of list.split(',')) {
@@ -124,9 +123,12 @@ export function namesIn(dir) {
 
 /** Parse `--field key:type` values. */
 export function parseFields(specs) {
+  const seen = new Set();
   return specs.map((spec) => {
     const [key, type = 'string'] = spec.split(':');
     if (!NAME.test(key)) throw new Error(`field "${key}": use lower_snake_case`);
+    if (seen.has(key)) throw new Error(`field "${key}" is given twice`);
+    seen.add(key);
     const clash = fieldClash(key);
     if (clash) throw new Error(`field ${clash}: pick another name`);
     if (!FIELD_TYPES[type])

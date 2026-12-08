@@ -25,7 +25,7 @@ class Handlers(unittest.TestCase):
         for _ in range(2):  # install.sh must be safe to run again
             subprocess.run(["bash", ROOT / "install.sh"], env=self.env, check=True, timeout=30)
 
-    def run_handler(self, kind: str, name: str, **values: object) -> dict[str, Any]:
+    def run_handler(self, kind: str, name: str, /, **values: object) -> dict[str, Any]:
         env = {**self.env, f"TRICK_{kind}": name}
         for key, value in values.items():
             if kind == "EVENT":

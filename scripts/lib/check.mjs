@@ -149,19 +149,18 @@ export function check(dir, { strict = false, ci = false, base = 'origin/release/
     const old = git('show', `${base}:${path}/manifest.json`);
     if (old.status === 0) {
       // What ships to the host: the files Pana serves or runs, and the manifest itself.
+      const shipped = [
+        `${path}/gui`,
+        `${path}/backend`,
+        `${path}/SKILL.md`,
+        `${path}/scripts`,
+        `${path}/install.sh`,
+        `${path}/uninstall.sh`,
+      ];
+      // Tracked changes, plus new files not yet added to git.
       const filesChanged =
-        git(
-          'diff',
-          '--quiet',
-          base,
-          '--',
-          `${path}/gui`,
-          `${path}/backend`,
-          `${path}/SKILL.md`,
-          `${path}/scripts`,
-          `${path}/install.sh`,
-          `${path}/uninstall.sh`,
-        ).status !== 0;
+        git('diff', '--quiet', base, '--', ...shipped).status !== 0 ||
+        git('ls-files', '--others', '--exclude-standard', '--', ...shipped).stdout.trim() !== '';
       let oldManifest;
       try {
         oldManifest = JSON.parse(old.stdout);
