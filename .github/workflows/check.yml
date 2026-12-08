@@ -11,7 +11,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         # submodules: the design system, vendored into each gui/.
-        # fetch-depth 0: trick:check compares each trick's version with origin/release/next.
+        # fetch-depth 0: trick:check compares each trick with origin/release/next.
         with: { submodules: true, fetch-depth: 0 }
       - uses: actions/setup-node@v4
         with: { node-version: '22', cache: npm }

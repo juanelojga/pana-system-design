@@ -21,7 +21,6 @@ npm run trick:add -- com.you.todo component checkbox list
 npm run trick:check -- com.you.todo     # lists every TODO(trick:add) and any drift
 npm run trick:test -- com.you.todo
 npm run trick:verify -- com.you.todo    # before every commit
-npm run trick:bump -- com.you.todo      # before every release
 ```
 
 ## Rules
@@ -36,6 +35,7 @@ npm run trick:bump -- com.you.todo      # before every release
 - **Query params arrive as strings.** Declare them `string` in the manifest and convert them with `trick.param(key, int)`.
 - **Some docs are generated: never edit them by hand.** `docs/README.md`, `docs/components/`, `docs/templates/` and `docs/tokens.md` come from `scripts/generate-docs.mjs` (run `npm run docs`). All the other `docs/*.md` files are written by hand.
 - **Branches.** Open every PR against `release/next`. `main` changes only through a release PR from `release/next`. Backstage installs `main` on Production, `release/next` on Development and any other branch on Preview.
+- **PRs never touch a trick's `version`.** `.github/workflows/bump.yml` bumps the patch version of every trick a merge into `release/next` or `main` changed, then merges `main` back into `release/next`.
 - **Missing platform facts.** When the docs don't cover something about Pana (the SDK, Backstage, the host, the validator), use the `ask-pana` skill. Never guess.
 
 ## Checks

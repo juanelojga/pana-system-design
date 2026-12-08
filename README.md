@@ -45,7 +45,7 @@ git -C vendor/pana-design-system checkout vX.Y.Z
 npm run all
 ```
 
-Then bump `version` in `com.juanelojga.design-showcase/manifest.json`.
+Commit the result in a PR against `release/next`. The merge bumps `version` in `com.juanelojga.design-showcase/manifest.json` for you.
 
 ## Preview the trick locally
 

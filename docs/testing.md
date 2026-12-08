@@ -197,7 +197,7 @@ Send debug output to stderr (`echo "debug" >&2`, `print(..., file=sys.stderr)`):
 
 Only tricks with a `gui/` get a tile. [DOC]
 
-**Versions.** `version` is required by both validators; nothing bumps it for you. Backstage records `from_version` and `to_version` from it, so bump it on every change you ship. [CODE + INF]
+**Versions.** `version` is required by both validators. Backstage records `from_version` and `to_version` from it, so every change that ships needs a new one. In this repo [`.github/workflows/bump.yml`](../.github/workflows/bump.yml) bumps the patch version of each trick a merge into `release/next` or `main` changed, so PRs leave it alone. [CODE + INF]
 
 **The SDK.** `/sdk/trick.v3.js` is a short-lived (5 minute) redirect to a content-fingerprinted URL. Keep the `{{CP_BASE_URL}}/sdk/trick.v3.js` import exactly as written; never hard-code a control-plane URL or version, and never copy the SDK into the trick. [CODE]
 
@@ -474,10 +474,12 @@ This repo's workflow is [`.github/workflows/check.yml`](../.github/workflows/che
 | --- | --- |
 | Code style | `npm run check`: Prettier, ESLint, and for Python `pana_trick.py` in sync, Ruff and `mypy --strict` |
 | Template | Scaffolds a throwaway trick from `templates/svelte-trick/`, adds an event, a query and a component with `trick:add`, then `trick:check`, `trick:test` and `trick:build`, so a broken template fails here and not in your next trick |
-| Svelte tricks | For each `*/ui` and `examples/*/ui`: `trick:verify` (`trick:check --strict` including the version bump against `origin/release/next` when `gui/`, `backend/`, `scripts/`, `SKILL.md`, `install.sh`, `uninstall.sh` or the manifest changed, lint, rebuild, `gui/` must match git) and `trick:test` |
+| Svelte tricks | For each `*/ui` and `examples/*/ui`: `trick:verify` (`trick:check --strict`, lint, rebuild, `gui/` must match git) and `trick:test` |
 | Plain-JS tricks | Each `*/tests/run.sh` |
 
-The checkout uses `fetch-depth: 0` so `trick:check` can compare each trick's `version` with `origin/release/next`.
+The checkout uses `fetch-depth: 0` so `trick:check` can warn when a branch changed a trick's `version` since it left `origin/release/next`.
+
+[`.github/workflows/bump.yml`](../.github/workflows/bump.yml) runs after every push to `release/next` and `main`. It runs `trick:bump -- --changed-since <the commit before the push>`, which bumps the patch version of each trick whose shipped files or manifest changed, and commits the result. After a push to `main` it then merges `main` back into `release/next`, so both branches share the version history and the next release PR does not conflict.
 
 Pin the versions to the host's, so a test never passes in CI on a feature the host lacks. Keep end-to-end tests out of CI unless you also run a static server and the mock in the job; the host-side run against `.beta` is the one that matters. [INF]
 
@@ -514,7 +516,7 @@ Pin the versions to the host's, so a test never passes in CI on a feature the ho
 - [ ] `install.sh` runs twice in a row without error (idempotent) and in under 30 s.
 - [ ] `uninstall.sh` removes the data folder.
 - [ ] `validate_trick` returns `{"ok": true}`.
-- [ ] Manifest `id` equals the folder name; `version` is bumped.
+- [ ] Manifest `id` equals the folder name; `version` is left for `bump.yml` to bump on merge.
 - [ ] Query params in the schema are `string`.
 - [ ] The GUI works at `:8443` in both themes, at phone and desktop widths, with Back.
 - [ ] The GUI refreshes after an event fired from outside it.
