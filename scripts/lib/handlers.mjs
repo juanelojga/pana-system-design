@@ -55,12 +55,11 @@ export function pythonClash(name, appPy) {
 /** The names that top-level imports bind: `import a.b` binds a, `from x import a as b` binds b. */
 function importedNames(appPy) {
   // `from x import (\n a,\n b,\n)` → `from x import a, b,`; backslash-continued lines are joined.
+  // Comments go first, so a `)` inside one cannot end an import list early.
   const flat = appPy
+    .replace(/#[^\n]*/g, '')
     .replace(/\\\r?\n/g, ' ')
-    .replace(
-      /\bimport\s*\(([^)]*)\)/g,
-      (_, names) => `import ${names.replace(/#[^\n]*/g, '').replace(/\s+/g, ' ')}`,
-    );
+    .replace(/\bimport\s*\(([^)]*)\)/g, (_, names) => `import ${names.replace(/\s+/g, ' ')}`);
   const bound = new Set();
   for (const [, from, list] of flat.matchAll(/^(from\s+\S+\s+)?import\s+([^#\n]+)/gm)) {
     for (const part of list.split(',')) {

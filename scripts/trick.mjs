@@ -43,6 +43,8 @@ import { mypy } from './lib/python.mjs';
 
 const TEMPLATE = join(ROOT, 'templates', 'svelte-trick');
 const BIN = join(ROOT, 'node_modules', '.bin');
+// CI=false or CI=0 means not CI.
+const IN_CI = !['', '0', 'false'].includes((process.env.CI ?? '').toLowerCase());
 const [cmd, ...rest] = process.argv.slice(2);
 // --field may repeat; --strict, --ci and --no-gui take no value.
 const BOOLEAN = new Set(['strict', 'ci', 'no-gui']);
@@ -344,7 +346,7 @@ Backstage installs trick folders at the root of the repo it watches (docs/build-
 
   async check() {
     const dir = trickDir(args[0]);
-    runCheck(dir, { strict: !!flags.strict, ci: !!flags.ci || !!process.env.CI, base: flags.base });
+    runCheck(dir, { strict: !!flags.strict, ci: !!flags.ci || IN_CI, base: flags.base });
   },
 
   async bump() {
@@ -369,7 +371,7 @@ Backstage installs trick folders at the root of the repo it watches (docs/build-
 
   async verify() {
     const dir = trickDir(args[0]);
-    runCheck(dir, { strict: true, ci: !!process.env.CI, base: flags.base });
+    runCheck(dir, { strict: true, ci: IN_CI, base: flags.base });
     lint(dir);
     await build(dir);
     const gui = relative(ROOT, join(dir, 'gui'));
@@ -560,7 +562,9 @@ function addComponents(dir, ids) {
   const have = [...m[1].matchAll(/['"]([\w-]+)['"]/g)].map((x) => x[1]);
   const add = ids.filter((id) => !have.includes(id));
   if (!add.length) return console.log('Already there.');
-  const list = [...have, ...add].map((id) => `'${id}'`).join(', ');
+  // Put the new ids first and keep the existing entries as written (spreads, comments).
+  const added = add.map((id) => `'${id}'`).join(', ');
+  const list = m[1].trim() ? `${added}, ${m[1].trimStart()}` : added;
   writeFileSync(
     file,
     text.slice(0, m.index) + `components: [${list}]` + text.slice(m.index + m[0].length),
