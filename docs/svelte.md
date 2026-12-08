@@ -45,6 +45,7 @@ Backstage installs trick folders that sit at the **root** of the repo it watches
 | `npm run trick:preview -- <folder>` | Serves the **built** `gui/` under `/tricks/<id>/` the way Pana does, and runs the real handlers. |
 | `npm run trick:add -- <folder> event\|query <name> [--field key:type]…` | Adds a handler to `manifest.json`, `backend/app.py`, `api.ts`, the mock, `SKILL.md` and the backend tests, marked `TODO(trick:add)` ([build a trick §3](build-a-trick.md#3-add-each-handler)). |
 | `npm run trick:add -- <folder> component <id>…` | Adds design components to `ui/vite.config.ts`. |
+| `npm run trick:remove -- <folder> event\|query <name>` | The inverse of `trick:add`: removes the handler from the same six files, and lists the uses it cannot remove safely (the GUI, the store, other tests) for you to remove by hand ([build a trick §3](build-a-trick.md#3-add-each-handler)). |
 | `npm run trick:check -- <folder> [--strict]` | Validates the manifest the way the validator and installer do, checks that every file names the same handlers, and lists leftover `TODO(trick:add)`s. Warns when the branch changed `version`. |
 | `npm run trick:bump -- <folder> [patch\|minor\|major]` | Bumps `version` in `manifest.json`. Merges into `release/next` and `main` bump patch for you. |
 | `npm run trick:verify -- <folder>` | Runs `trick:check --strict`, lints and format-checks the trick, rebuilds, and fails if the `gui/` on disk was stale (it warns when `gui/` is not committed yet): run it before you commit. |

@@ -26,12 +26,18 @@ jobs:
           npm run trick
           stale=$(git status --porcelain -- docs/README.md docs/components docs/templates docs/tokens.md com.juanelojga.design-showcase/gui)
           [ -z "$stale" ] || { echo "$stale"; echo "Run npm run docs && npm run trick, then commit the result."; exit 1; }
-      - name: Template (scaffold, add a handler, check, test, build, bump)
+      - name: Template (scaffold, add and remove handlers, check, test, build, bump)
         run: |
           npm run new-trick -- com.ci.template "CI template"
           npm run trick:add -- com.ci.template event item_added --field text:string --field done:boolean
           npm run trick:add -- com.ci.template query list_items --field limit:integer
           npm run trick:add -- com.ci.template component checkbox
+          npm run trick:check -- com.ci.template
+          # trick:remove undoes trick:add exactly.
+          cp -r com.ci.template "$RUNNER_TEMP/before"
+          npm run trick:add -- com.ci.template query get_item --field id:integer
+          npm run trick:remove -- com.ci.template query get_item
+          diff -r -x gui -x node_modules -x __pycache__ "$RUNNER_TEMP/before" com.ci.template
           npm run trick:check -- com.ci.template
           npm run trick:test -- com.ci.template
           npm run trick:build -- com.ci.template

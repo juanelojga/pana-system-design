@@ -3,6 +3,7 @@
 //   npm run new-trick -- com.you.mytrick "My trick" [--dir .] [--description "..."]
 //   npm run trick:add -- <trick folder> event|query <name> [--field key:type ...] [--returns object|array] [--no-gui]
 //   npm run trick:add -- <trick folder> component <id> [<id> ...]
+//   npm run trick:remove -- <trick folder> event|query <name>   the inverse of trick:add
 //   npm run trick:check -- <trick folder> [--strict] [--base origin/release/next]
 //   npm run trick:bump -- <trick folder> [patch|minor|major]
 //   npm run trick:bump -- --changed-since <ref> [patch|minor|major]   every trick changed since <ref>
@@ -36,6 +37,7 @@ import {
   NAME,
   namesIn,
   parseFields,
+  pascal,
   pythonClash,
   snippets,
 } from './lib/handlers.mjs';
@@ -261,6 +263,7 @@ const commands = {
 It starts as the sample notes trick. Next (docs/build-a-trick.md):
   npm run trick:add -- ${f} event item_added --field text:string   one per event and query
   npm run trick:add -- ${f} component checkbox                      design components the GUI uses
+  npm run trick:remove -- ${f} event note_added                     remove the sample (§3), then what it lists
   npm run trick:dev -- ${f}                                         the GUI with the mock SDK
   npm run trick:test -- ${f}
   npm run trick:check -- ${f}
@@ -372,6 +375,136 @@ Backstage installs trick folders at the root of the repo it watches (docs/build-
       `\nNow fill in each TODO(trick:add): the handler in backend/app.py, the mock, the SKILL.md line and the test.\n` +
         `npm run trick:check -- ${relative(ROOT, dir)} lists what is left.`,
     );
+  },
+
+  // The inverse of `trick:add <kind> <name>`. Works on trick:add stubs and on hand-written
+  // handlers such as the template's notes sample. What it cannot remove safely (uses in the
+  // GUI, the store, other tests), it lists for you to remove by hand.
+  async remove() {
+    const dir = trickDir(args[0]);
+    const [, kind, name] = args;
+    if (!['event', 'query'].includes(kind) || !name || args.length > 3)
+      die('Usage: npm run trick:remove -- <trick folder> event|query <name>');
+    if (!NAME.test(name)) die(`"${name}": a handler name is lower_snake_case`);
+    const section = kind === 'event' ? 'events' : 'queries';
+    const otherKind = kind === 'event' ? 'query' : 'event';
+    const manifestPath = join(dir, FILES.manifest);
+    const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
+    if (manifest[kind === 'event' ? 'queries' : 'events']?.[name])
+      die(
+        `"${name}" is a ${otherKind} in manifest.json: npm run trick:remove -- ${args[0]} ${otherKind} ${name}`,
+      );
+    const n = namesIn(dir);
+    const testsPath = join(dir, FILES.tests);
+    const quoted = new RegExp(`["']${name}["']`);
+    if (
+      ![n.events, n.queries, n.backend, n.api, n.mock, n.skill].some((l) => l?.includes(name)) &&
+      !(existsSync(testsPath) && quoted.test(readFileSync(testsPath, 'utf8')))
+    )
+      die(`"${name}" is not in this trick`);
+
+    const touched = [];
+    const update = (file, fn) => {
+      const path = join(dir, file);
+      if (!existsSync(path)) return;
+      const before = readFileSync(path, 'utf8');
+      const after = fn(before);
+      if (after === before) return;
+      writeFileSync(path, after);
+      if (!touched.includes(file)) touched.push(file);
+    };
+
+    if (manifest[section]?.[name]) {
+      delete manifest[section][name];
+      writeFileSync(manifestPath, manifestJson(manifest));
+      touched.push(FILES.manifest);
+    }
+    // After this removal: a test that runs only these (or unknown) handlers can go.
+    const remaining = new Set([
+      ...Object.keys(manifest.events ?? {}),
+      ...Object.keys(manifest.queries ?? {}),
+    ]);
+
+    const gone = [name]; // identifiers that should no longer appear anywhere
+    const backendDir = join(dir, FILES.backend);
+    if (existsSync(backendDir))
+      for (const f of readdirSync(backendDir).filter(
+        (f) => f.endsWith('.py') && f !== 'pana_trick.py',
+      ))
+        update(`${FILES.backend}/${f}`, (t) =>
+          removePyHandler(t, name, (fn) => gone.includes(fn) || gone.push(fn)),
+        );
+
+    // api.ts: the member of createApi's object that calls the handler, whatever its key.
+    const members = []; // the removed api.ts members
+    update(FILES.api, (t) => {
+      const call = new RegExp(`trick\\.(?:query|sendEvent)\\b[^(]*\\(\\s*['"]${name}['"]`);
+      const { text, removed } = removeMembers(
+        t,
+        (lines) => {
+          const ret = lines.findIndex(
+            (l, i) => /\breturn\s*\{/.test(l) && /createApi/.test(lines.slice(0, i).join('\n')),
+          );
+          return [ret < 0 ? -1 : ret + 1, lines.findIndex((l) => /pana:api\b/.test(l))];
+        },
+        (key, block) => call.test(block),
+      );
+      members.push(...removed.map((r) => r.key));
+      const reply = `${pascal(name)}Reply`;
+      if (!removed.some((r) => r.block.includes(reply))) return text;
+      gone.push(reply);
+      // Keep the type while anything else in ui/src still uses it.
+      if (new RegExp(`\\b${reply}\\b`).test(text.replace(declaration(reply), ''))) return text;
+      if (uiUses(dir, reply)) return text;
+      return text.replace(declaration(reply), '');
+    });
+
+    // The mock: a key of the `query` or `event` map inside `handlers`, never a key nested
+    // deeper (a property some other handler returns).
+    update(FILES.mock, (t) => {
+      for (const map of ['query', 'event'])
+        t = removeMembers(
+          t,
+          (lines) => mapBody(lines, map),
+          (key) => key === name,
+        ).text;
+      return t;
+    });
+
+    update(FILES.skill, (t) => {
+      const lines = t.split('\n');
+      const at = lines.findIndex((l) =>
+        new RegExp(`^\\s*[-*]\\s+(?:Event|Query) \`${name}\``).test(l),
+      );
+      if (at < 0) return t;
+      let end = at + 1;
+      while (end < lines.length && /^\s+\S/.test(lines[end])) end++; // a wrapped line
+      lines.splice(at, end - at);
+      return lines.join('\n');
+    });
+
+    update(FILES.tests, (t) => removeTests(t, name, remaining));
+    format(dir, touched);
+
+    console.log(
+      touched.length
+        ? `Removed ${kind} ${name} from:\n  ${touched.join('\n  ')}`
+        : `Nothing to remove for ${kind} ${name}.`,
+    );
+    const left = mentions(dir, gone, members);
+    const lint = ruffCheck(
+      dir,
+      touched.filter((f) => f.endsWith('.py')),
+    );
+    if (left.length || lint) {
+      const used = [...new Set([...gone, ...members])].filter((w) =>
+        left.some((l) => new RegExp(`\\b${w}\\b`).test(l)),
+      );
+      console.log(`\nRemove by hand${used.length ? ` (${used.join(', ')} still used)` : ''}:`);
+      if (left.length) console.log(`  ${left.join('\n  ')}`);
+      if (lint) console.log(lint.replace(/^/gm, '  '));
+    }
+    console.log(`\nnpm run trick:check -- ${relative(ROOT, dir)} checks the six files agree.`);
   },
 
   async check() {
@@ -610,11 +743,200 @@ function manifestJson(manifest) {
       const entries = Object.entries(value).map(
         ([name, def]) => `    ${JSON.stringify(name)}: ${oneLine(def)}`,
       );
+      if (!entries.length) return `  ${JSON.stringify(key)}: {}`;
       return `  ${JSON.stringify(key)}: {\n${entries.join(',\n')}\n  }`;
     }
     return `  ${JSON.stringify(key)}: ${JSON.stringify(value)}`;
   });
   return `{\n${lines.join(',\n')}\n}\n`;
+}
+
+// --- trick:remove ------------------------------------------------------------------------
+
+const indentOf = (line) => line.length - line.trimStart().length;
+
+// Removes the function registered with @trick.handler("name"), with the comment right above
+// it. When one function serves several handlers, only that decorator goes. onRemove gets the
+// name of a function it removes, so its callers can be listed.
+function removePyHandler(text, name, onRemove = () => {}) {
+  const lines = text.split('\n');
+  const at = lines.findIndex((l) =>
+    new RegExp(`^@trick\\.handler\\(\\s*["']${name}["']\\s*\\)\\s*$`).test(l),
+  );
+  if (at < 0) return text;
+  let def = at;
+  while (def < lines.length && !/^(?:async\s+)?def\s/.test(lines[def])) def++;
+  let start = at;
+  while (start > 0 && lines[start - 1].startsWith('@')) start--;
+  if (lines.slice(start, def).filter((l) => l.startsWith('@trick.handler(')).length > 1) {
+    lines.splice(at, 1);
+    return lines.join('\n');
+  }
+  while (start > 0 && lines[start - 1].startsWith('#') && !/pana:/.test(lines[start - 1])) start--;
+  let end = def;
+  while (end < lines.length && !/:\s*(?:#.*)?$/.test(lines[end])) end++; // a signature over several lines
+  end++;
+  while (end < lines.length && (!lines[end].trim() || /^\s/.test(lines[end]))) end++;
+  const fn = /^(?:async\s+)?def\s+(\w+)/.exec(lines[def] ?? '');
+  if (fn) onRemove(fn[1]);
+  lines.splice(start, end - start);
+  return lines.join('\n');
+}
+
+// The lines inside `<map>: {` of the mock's `const handlers = {...}`: the first one and the
+// one holding its closing brace. [-1, -1] when the mock has no such map.
+function mapBody(lines, map) {
+  const top = lines.findIndex((l) => /const handlers\b/.test(l));
+  if (top < 0) return [-1, -1];
+  const open = lines.findIndex((l, i) => i > top && new RegExp(`^\\s+${map}\\s*:\\s*\\{`).test(l));
+  if (open < 0) return [-1, -1];
+  const indent = indentOf(lines[open]);
+  const close = lines.findIndex((l, i) => i > open && indentOf(l) === indent && /^\s*\}/.test(l));
+  return [open + 1, close];
+}
+
+// Removes the members `match(key, block)` picks from an object literal. region(lines) gives
+// the first line and the line after the last one to look at. A member runs to the next line
+// at its indent that is not a closing bracket; the comment lines right above it go too.
+// Returns the new text and the removed members.
+function removeMembers(text, region, match) {
+  const lines = text.split('\n');
+  let [lo, hi] = region(lines);
+  const removed = [];
+  if (lo < 0 || hi < 0) return { text, removed };
+  for (let i = lo; i < hi; i++) {
+    const m = /^(\s+)(\w+)\s*:/.exec(lines[i]);
+    if (!m) continue;
+    const indent = m[1].length;
+    let end = i + 1;
+    while (end < hi) {
+      const l = lines[end];
+      if (
+        l.trim() &&
+        (indentOf(l) < indent || (indentOf(l) === indent && !/^[}\])]/.test(l.trim())))
+      )
+        break;
+      end++;
+    }
+    const block = lines.slice(i, end).join('\n');
+    if (!match(m[2], block)) {
+      i = end - 1; // never inside it: its own keys are not members of this object
+      continue;
+    }
+    let start = i;
+    while (
+      start > lo &&
+      indentOf(lines[start - 1]) === indent &&
+      /^\s*\/\//.test(lines[start - 1]) &&
+      !/pana:/.test(lines[start - 1])
+    )
+      start--;
+    removed.push({ key: m[2], block });
+    lines.splice(start, end - start);
+    hi -= end - start;
+    i = start - 1;
+  }
+  return { text: lines.join('\n'), removed };
+}
+
+// `export type Name = ...;` or `export interface Name {...}`, with the comment lines above it.
+const declaration = (type) =>
+  new RegExp(
+    `(?:^//(?!.*pana:).*\\n)*^export (?:type ${type}\\b(?:[^\\n]*;[ \\t]*\\n|[\\s\\S]*?\\n\\S[^\\n]*;[ \\t]*\\n)|interface ${type}\\b[\\s\\S]*?\\n\\}[ \\t]*\\n)(?:[ \\t]*\\n)?`,
+    'm',
+  );
+
+const SOURCE = /\.(py|ts|svelte|js|md|json|sh|html)$/;
+const SKIP_DIRS = new Set(['gui', 'node_modules', '__pycache__', '.mypy_cache', '.ruff_cache']);
+const sourceFiles = (d) =>
+  readdirSync(d).flatMap((f) => {
+    const full = join(d, f);
+    if (SKIP_DIRS.has(f)) return [];
+    if (statSync(full).isDirectory()) return sourceFiles(full);
+    return SOURCE.test(f) && f !== 'pana_trick.py' ? [full] : [];
+  });
+
+// Whether a file in ui/src other than api.ts uses `word`.
+function uiUses(dir, word) {
+  const src = join(dir, 'ui', 'src');
+  const re = new RegExp(`\\b${word}\\b`);
+  return (
+    existsSync(src) &&
+    sourceFiles(src).some((f) => f !== join(dir, FILES.api) && re.test(readFileSync(f, 'utf8')))
+  );
+}
+
+// Removes the test methods that name the handler and run no other handler still in the
+// manifest. A test that also checks something else (install.sh, uninstall.sh, the data
+// folder) stays: it is listed to remove by hand.
+function removeTests(text, name, remaining) {
+  const lines = text.split('\n');
+  const quoted = new RegExp(`["']${name}["']`);
+  for (let i = 0; i < lines.length; i++) {
+    const m = /^(\s+)(?:async\s+)?def test_\w*\(/.exec(lines[i]);
+    if (!m) continue;
+    const indent = m[1].length;
+    let end = i + 1;
+    while (end < lines.length && (!lines[end].trim() || indentOf(lines[end]) > indent)) end++;
+    const body = lines.slice(i, end).join('\n');
+    if (!quoted.test(body)) continue;
+    const runs = [
+      ...body.matchAll(/run_handler\(\s*["'](?:EVENT|QUERY)["']\s*,\s*["'](\w+)["']/g),
+    ].map((x) => x[1]);
+    if (runs.some((r) => r !== name && remaining.has(r))) continue;
+    if (/\b(?:subprocess|ROOT)\b|self\.data\b/.test(body)) continue;
+    let start = i;
+    while (
+      start > 0 &&
+      indentOf(lines[start - 1]) === indent &&
+      /^\s*[@#]/.test(lines[start - 1]) &&
+      !/pana:/.test(lines[start - 1])
+    )
+      start--;
+    lines.splice(start, end - start);
+    i = start - 1;
+  }
+  return lines.join('\n');
+}
+
+// Every line of the trick's sources (not gui/) that still uses one of `words`. The api.ts
+// members in `members` count only in files that use the Api, so localStorage.getItem is not
+// taken for a removed getItem.
+function mentions(dir, words, members) {
+  const re = (ws) => (ws.length ? new RegExp(`\\b(?:${ws.join('|')})\\b`) : null);
+  const plain = re(words);
+  const api = re(members);
+  return sourceFiles(dir).flatMap((f) => {
+    const text = readFileSync(f, 'utf8');
+    const usesApi = api && /\bApi\b|createApi/.test(text);
+    return text
+      .split('\n')
+      .flatMap((line, i) =>
+        plain?.test(line) || (usesApi && api.test(line))
+          ? [`${relative(dir, f)}:${i + 1}: ${line.trim().slice(0, 100)}`]
+          : [],
+      );
+  });
+}
+
+// Ruff's unused imports on the Python files trick:remove edited.
+function ruffCheck(dir, files) {
+  if (!files.length || spawnSync('uvx', ['--version'], { stdio: 'ignore' }).status !== 0) return '';
+  const r = spawnSync(
+    'uvx',
+    [
+      'ruff',
+      'check',
+      '--quiet',
+      '--select',
+      'F401',
+      '--output-format',
+      'concise',
+      ...files.map((f) => join(dir, f)),
+    ],
+    { cwd: ROOT, encoding: 'utf8' },
+  );
+  return r.status === 0 ? '' : r.stdout.trim().replaceAll(`${relative(ROOT, dir)}/`, '');
 }
 
 // Adds design component ids to panaTrick({ components: [...] }) in ui/vite.config.ts.

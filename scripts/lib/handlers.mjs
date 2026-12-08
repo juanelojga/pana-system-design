@@ -91,7 +91,7 @@ export const FILES = {
 };
 
 export const camel = (name) => name.replace(/_([a-z0-9])/g, (_, c) => c.toUpperCase());
-const pascal = (name) => camel(name).replace(/^./, (c) => c.toUpperCase());
+export const pascal = (name) => camel(name).replace(/^./, (c) => c.toUpperCase());
 
 const read = (dir, rel) =>
   existsSync(join(dir, rel)) ? readFileSync(join(dir, rel), 'utf8') : null;
