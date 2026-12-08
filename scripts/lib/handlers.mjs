@@ -57,7 +57,10 @@ function importedNames(appPy) {
   // `from x import (\n a,\n b,\n)` → `from x import a, b,`; backslash-continued lines are joined.
   const flat = appPy
     .replace(/\\\r?\n/g, ' ')
-    .replace(/\bimport\s*\(([^)]*)\)/g, (_, names) => `import ${names.replace(/\s+/g, ' ')}`);
+    .replace(
+      /\bimport\s*\(([^)]*)\)/g,
+      (_, names) => `import ${names.replace(/#[^\n]*/g, '').replace(/\s+/g, ' ')}`,
+    );
   const bound = new Set();
   for (const [, from, list] of flat.matchAll(/^(from\s+\S+\s+)?import\s+([^#\n]+)/gm)) {
     for (const part of list.split(',')) {

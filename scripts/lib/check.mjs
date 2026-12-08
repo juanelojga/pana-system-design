@@ -2,7 +2,7 @@
 // plus whether manifest.json, the backend, the GUI, the mock and SKILL.md name the same
 // handlers. Returns { errors, warnings }; trick.mjs prints them.
 import { spawnSync } from 'node:child_process';
-import { accessSync, constants, existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { accessSync, constants, existsSync, lstatSync, readdirSync, readFileSync } from 'node:fs';
 import { basename, join, relative } from 'node:path';
 import { FIELD_TYPES, FILES, namesIn, TODO } from './handlers.mjs';
 import { ROOT } from './paths.mjs';
@@ -20,11 +20,14 @@ const executable = (file) => {
   }
 };
 
+// Symbolic links are skipped, so a link back up the tree cannot loop.
 const walk = (dir, base = dir) =>
   readdirSync(dir).flatMap((f) => {
     const full = join(dir, f);
     if (SKIP.test(relative(base, full))) return [];
-    return statSync(full).isDirectory() ? walk(full, base) : [full];
+    const st = lstatSync(full);
+    if (st.isSymbolicLink()) return [];
+    return st.isDirectory() ? walk(full, base) : [full];
   });
 
 const git = (...argv) => spawnSync('git', argv, { cwd: ROOT, encoding: 'utf8' });
@@ -160,7 +163,10 @@ export function check(dir, { strict = false, ci = false, base = 'origin/release/
       // Tracked changes, plus new files not yet added to git.
       const filesChanged =
         git('diff', '--quiet', base, '--', ...shipped).status !== 0 ||
-        git('ls-files', '--others', '--exclude-standard', '--', ...shipped).stdout.trim() !== '';
+        git('ls-files', '--others', '--exclude-standard', '--', ...shipped)
+          .stdout.split('\n')
+          // Dotfiles (.DS_Store, editor swap files) never ship.
+          .some((f) => f && !basename(f).startsWith('.'));
       let oldManifest;
       try {
         oldManifest = JSON.parse(old.stdout);
