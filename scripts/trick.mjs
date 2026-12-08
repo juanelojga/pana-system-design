@@ -376,11 +376,20 @@ Backstage installs trick folders at the root of the repo it watches (docs/build-
 
   // Versions are bumped on merge by .github/workflows/bump.yml, which runs --changed-since.
   async bump() {
+    const bySince = 'changed-since' in flags;
     const since = flags['changed-since'];
-    const part = (since ? args[0] : args[1]) ?? 'patch';
+    const part = (bySince ? args[0] : args[1]) ?? 'patch';
     if (!['major', 'minor', 'patch'].includes(part))
-      die('Usage: npm run trick:bump -- <trick folder> [patch|minor|major]');
-    if (!since) return bumpVersion(trickDir(args[0]), part);
+      die(
+        'Usage: npm run trick:bump -- <trick folder> [patch|minor|major]\n' +
+          '       npm run trick:bump -- --changed-since <ref> [patch|minor|major]',
+      );
+    if (!bySince) return bumpVersion(trickDir(args[0]), part);
+    // An unknown ref (empty, or the all-zero SHA of a new branch) would bump nothing quietly.
+    const ref = spawnSync('git', ['rev-parse', '--verify', '--quiet', `${since}^{commit}`], {
+      cwd: ROOT,
+    });
+    if (!since || ref.status !== 0) die(`--changed-since: "${since ?? ''}" is not a commit`);
     // A trick that is new since the ref keeps the version it was created with.
     const changed = allTricks().filter((dir) => changedSince(dir, since)?.changed);
     for (const dir of changed) bumpVersion(dir, part);
