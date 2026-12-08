@@ -124,7 +124,9 @@ export function check(dir, { strict = false, ci = false, base = 'origin/release/
   const skill = existsSync(join(dir, 'SKILL.md'))
     ? readFileSync(join(dir, 'SKILL.md'), 'utf8')
     : '';
-  const skillName = skill.match(/^---[\s\S]*?^name:\s*(\S+)/m)?.[1];
+  const skillName = skill
+    .match(/^---[\s\S]*?^name:\s*(\S+)/m)?.[1]
+    ?.replace(/^(['"])(.*)\1$/, '$2');
   if (skill && skillName !== manifest.id)
     errors.push(`SKILL.md: frontmatter name "${skillName}" must be the id "${manifest.id}"`);
   const todos = [];

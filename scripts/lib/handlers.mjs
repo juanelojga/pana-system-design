@@ -43,16 +43,40 @@ export function pythonClash(name, appPy) {
   if (PY_KEYWORDS.has(name)) return `"${name}" is a Python keyword`;
   if (PY_BUILTINS.has(name)) return `"${name}" would shadow the Python builtin ${name}()`;
   if (appPy === null) return null;
-  // `from x import (\n a,\n b,\n)` → `from x import a, b,`, so the import test sees every name.
+  const defined = new RegExp(
+    `^(?:(?:async\\s+)?def\\s+${name}\\b|class\\s+${name}\\b|${name}\\s*[:=])`,
+    'm',
+  );
+  if (defined.test(appPy) || importedNames(appPy).has(name))
+    return `backend/app.py already defines or imports "${name}"`;
+  return null;
+}
+
+/** The names that top-level imports bind: `import a.b` binds a, `from x import a as b` binds b. */
+function importedNames(appPy) {
+  // `from x import (\n a,\n b,\n)` → `from x import a, b,`
   const flat = appPy.replace(
     /\bimport\s*\(([^)]*)\)/g,
     (_, names) => `import ${names.replace(/\s+/g, ' ')}`,
   );
-  const defined = new RegExp(
-    `^(?:(?:async\\s+)?def\\s+${name}\\b|class\\s+${name}\\b|${name}\\s*[:=]|(?:from\\s+\\S+\\s+)?import\\b.*\\b${name}\\b)`,
-    'm',
-  );
-  if (defined.test(flat)) return `backend/app.py already defines or imports "${name}"`;
+  const bound = new Set();
+  for (const [, from, list] of flat.matchAll(/^(from\s+\S+\s+)?import\s+([^#\n]+)/gm)) {
+    for (const part of list.split(',')) {
+      const [target, alias] = part.trim().split(/\s+as\s+/);
+      if (!target) continue;
+      bound.add(alias ?? (from ? target : target.split('.')[0]));
+    }
+  }
+  return bound;
+}
+
+/** Why a field `key` cannot be a local in the generated handler, or null when it can. */
+function fieldClash(key) {
+  if (PY_KEYWORDS.has(key)) return `"${key}" is a Python keyword`;
+  // The stub reads `key = trick.payload("key", int)`: a local named trick, int, float or
+  // bool would be read before it is assigned.
+  if (['trick', 'int', 'float', 'bool'].includes(key))
+    return `"${key}" is used by the generated handler`;
   return null;
 }
 
@@ -103,6 +127,8 @@ export function parseFields(specs) {
   return specs.map((spec) => {
     const [key, type = 'string'] = spec.split(':');
     if (!NAME.test(key)) throw new Error(`field "${key}": use lower_snake_case`);
+    const clash = fieldClash(key);
+    if (clash) throw new Error(`field ${clash}: pick another name`);
     if (!FIELD_TYPES[type])
       throw new Error(`field "${key}": type must be ${Object.keys(FIELD_TYPES).join(', ')}`);
     return { key, type };

@@ -285,6 +285,13 @@ Backstage installs trick folders at the root of the repo it watches (docs/build-
     const appPy = join(dir, 'backend', 'app.py');
     const clash = pythonClash(name, existsSync(appPy) ? readFileSync(appPy, 'utf8') : null);
     if (clash) die(`${clash}: pick another name`);
+    const apiTs = join(dir, FILES.api);
+    if (
+      !flags['no-gui'] &&
+      existsSync(apiTs) &&
+      new RegExp(`^\\s*${camel(name)}\\s*:`, 'm').test(readFileSync(apiTs, 'utf8'))
+    )
+      die(`${FILES.api} already has a member ${camel(name)}: pick another name`);
 
     const code = snippets(kind, name, fields, returns);
     const touched = [];
@@ -346,10 +353,12 @@ Backstage installs trick folders at the root of the repo it watches (docs/build-
     const file = join(dir, FILES.manifest);
     const text = readFileSync(file, 'utf8');
     const manifest = JSON.parse(text);
-    const m = /^(\d+)\.(\d+)\.(\d+)/.exec(manifest.version ?? '');
+    const m = /^(\d+)\.(\d+)\.(\d+)(-.+)?$/.exec(manifest.version ?? '');
     if (!m) die(`manifest.json: version "${manifest.version}" is not x.y.z`);
-    const v = m.slice(1).map(Number);
-    v[at]++;
+    const v = m.slice(1, 4).map(Number);
+    // A prerelease comes before its release: 1.2.0-rc.1 bumps to 1.2.0 when every part below
+    // the one bumped is already 0 (semver, as npm version does it).
+    if (!(m[4] && v.slice(at + 1).every((x) => x === 0))) v[at]++;
     v.fill(0, at + 1);
     const next = v.join('.');
     writeFileSync(file, text.replace(/("version"\s*:\s*")[^"]*"/, `$1${next}"`));
