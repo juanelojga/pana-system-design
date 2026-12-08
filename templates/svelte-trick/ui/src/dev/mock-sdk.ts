@@ -29,6 +29,8 @@ type Handler = (db: Db, input: Record<string, unknown>) => unknown;
 const handlers: { query: Record<string, Handler>; event: Record<string, Handler> } = {
   query: {
     list_notes: (db) => ({ ok: true, items: db.items }),
+    overview: (db) => ({ ok: true, count: db.items.length }),
+    // pana:mock-query (npm run trick:add inserts query handlers above this line)
   },
   event: {
     note_added: (db, { text }) => {
@@ -44,6 +46,7 @@ const handlers: { query: Record<string, Handler>; event: Record<string, Handler>
         ? { ok: true }
         : { ok: false, error: 'That note no longer exists.' };
     },
+    // pana:mock-event (npm run trick:add inserts event handlers above this line)
   },
 };
 

@@ -10,7 +10,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-        with: { submodules: true } # the design system, vendored into each gui/
+        # submodules: the design system, vendored into each gui/.
+        # fetch-depth 0: trick:check compares each trick's version with origin/release/next.
+        with: { submodules: true, fetch-depth: 0 }
       - uses: actions/setup-node@v4
         with: { node-version: '22', cache: npm }
       - uses: actions/setup-python@v5
@@ -18,7 +20,17 @@ jobs:
       - uses: astral-sh/setup-uv@v6
       - run: npm ci
       - run: npm run check
-      - name: Svelte tricks (lint, rebuild, gui/ up to date, tests)
+      - name: Template (scaffold, add a handler, check, test, build)
+        run: |
+          npm run new-trick -- com.ci.template "CI template"
+          npm run trick:add -- com.ci.template event item_added --field text:string --field done:boolean
+          npm run trick:add -- com.ci.template query list_items --field limit:integer
+          npm run trick:add -- com.ci.template component checkbox
+          npm run trick:check -- com.ci.template
+          npm run trick:test -- com.ci.template
+          npm run trick:build -- com.ci.template
+          rm -rf com.ci.template
+      - name: Svelte tricks (check, lint, rebuild, gui/ up to date, tests)
         run: |
           for ui in */ui/vite.config.ts examples/*/ui/vite.config.ts; do
             [ -e "$ui" ] || continue

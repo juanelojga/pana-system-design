@@ -1,5 +1,7 @@
 # Getting started: build a trick with the Pana Design System
 
+> **Fastest path:** [Build a trick, start to finish](build-a-trick.md) scaffolds a Svelte GUI plus a Python backend, generates every handler in all the files that name it (`npm run trick:add`), and checks them (`npm run trick:check`). This page is the plain HTML/JS path with no build step, and the background both paths share.
+
 A **trick** is an app that runs inside Pana: a folder with a manifest, a skill doc for the agent and a GUI that Pana shows in an iframe next to the chat. The **Pana Design System** is the UI kit tricks use so they look and behave like Pana: tokens, base CSS, 56 components, icons and templates. It is plain HTML, CSS and vanilla JS, with no build step. To write the GUI in Svelte and TypeScript instead, start from the template in [Svelte, Vite and TypeScript tricks](svelte.md): it compiles to the same plain files. Run `npm run format` before committing and `npm run check` to lint everything ([code style](svelte.md#6-develop-and-test)).
 
 Sources: [`design/DESIGN.md`](https://github.com/ultr4nerd/pana-design-system/blob/v0.1.0/design/DESIGN.md) (which component to pick), [`docs/design.md`](https://github.com/ultr4nerd/pana-design-system/blob/v0.1.0/docs/design.md) (rules for trick GUIs), the starter in [`studio/template/gui/`](https://github.com/ultr4nerd/pana-design-system/tree/v0.1.0/studio/template/gui), and Pana's own answers about the trick platform (Dec 2026). Read those for the full text; this page is the short path.
@@ -109,5 +111,7 @@ Serve `gui/` with any static server and open it with `?theme=light` or `?theme=d
 ```bash
 python3 -m http.server 8765 --directory com.juanelojga.design-showcase/gui
 ```
+
+A trick made with `npm run new-trick` has two better loops: `npm run trick:dev -- <folder>` (the GUI on a mock SDK, with hot reload) and `npm run trick:preview -- <folder>` (the built `gui/` with the real handlers, served under `/tricks/<id>/` like Pana). See [Build a trick §9](build-a-trick.md#9-test-preview-and-check).
 
 For handlers, validation, logs, the install loop and Backstage test builds, see [Testing a trick](testing.md).

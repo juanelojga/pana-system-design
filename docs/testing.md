@@ -221,7 +221,7 @@ Backstage is the closest thing to a staging environment. [DOC: `com.pana.backsta
 3. Run [§4](#4-test-handlers-through-the-server) and [§6](#6-test-the-gui) against `<id>.beta`, and ask Pana to use it from chat.
 4. Merge into `release/next`, then `main`.
 
-**Health checks.** Backstage's own self-update calls `GET /_api/queries/overview` up to 6 times and rolls back on failure (`OT_FORCE_DEAD=1` forces a failure, for testing that path). [DOC] Giving your trick a cheap read-only query that touches its data is a good habit for the same reason. [INF]
+**Health checks.** Only Backstage's own self-update calls `GET /_api/queries/overview` (up to 6 times, on Backstage itself) and rolls back on failure (`OT_FORCE_DEAD=1` forces a failure, for testing that path). Installing your trick from a branch only runs `install.sh`: no `overview` call, no rollback. Any JSON object with HTTP 200 passes that check; no fields are required. [CODE, confirmed by Pana Dec 2026] The template still ships an `overview` query that counts rows, as a cheap smoke test you call after an install. [Convention]
 
 ## 9. Automated tests: what goes where
 
@@ -238,6 +238,8 @@ Section 1 is the order in which you check things by hand. This section and the n
 | **Agent** | Pana reads `SKILL.md` and uses the trick from chat | You, in chat | Your Pana | Minutes |
 
 Write many of the first three and a few end-to-end tests: one per user journey, not one per edge case.
+
+**The Svelte template** develops on your machine, not on the host, so its GUI unit tests use **vitest** with jsdom and `@testing-library/svelte` (`ui/src/**/*.test.ts`), and `npm run trick:test -- <folder>` runs them and then `tests/run.sh`. The backend tests are the same `unittest` files as below. `npm run trick:add` writes a stub integration test for each new handler ([svelte §6](svelte.md#6-develop-and-test), [build a trick §5](build-a-trick.md#5-write-the-backend-tests)).
 
 **Layout.** Keep tests out of `gui/`: `check_links.py` scans `gui/**/*.js` for URL params, and the trick serves every file under `gui/`. A `tests/` folder is fine. The validator and the installer scan every file, tests included, for credential paths and terminal launchers, so keep those strings out of test files too. `com.turbo.keypaste` ships a `tests/` folder and installs. [CODE + HOST]
 
@@ -464,26 +466,18 @@ test('refreshes when data changes outside the page', { skip: !onPana && 'needs P
 
 ## 14. CI on GitHub
 
-Backstage does not read GitHub checks. On a branch or PR it archives the trick, installs it and runs its own health check (manifest valid, handlers present, an `overview` query answering 200), and rolls back on failure. It never looks at GitHub Actions. [CODE: `com.pana.backstage/scripts/ot.py`] So CI is optional, and what gates a merge is branch protection on the repo.
+Backstage does not read GitHub checks. On a branch or PR it installs the trick by running `install.sh`; it calls no `overview` query and does not roll back a trick that fails (only Backstage's own self-update has a health check). [CODE, confirmed by Pana Dec 2026] So CI is what catches a broken trick before it lands, and branch protection is what gates a merge.
 
-Since the unit and integration tests need only Python and Node, CI is one small workflow:
+This repo's workflow is [`.github/workflows/check.yml`](../.github/workflows/check.yml). It runs on every pull request and on pushes to `main` and `release/next`, with Node 22 and Python 3.12:
 
-```yaml
-# .github/workflows/tricks.yml
-name: tricks
-on: [pull_request]
-jobs:
-  test:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with: { python-version: '3.12' }     # match the host
-      - uses: actions/setup-node@v4
-        with: { node-version: '22' }         # match the host
-      - run: |
-          for t in */tests/run.sh; do echo "== $t"; bash "$t"; done
-```
+| Step | What it runs |
+| --- | --- |
+| Code style | `npm run check`: Prettier, ESLint, and for Python `pana_trick.py` in sync, Ruff and `mypy --strict` |
+| Template | Scaffolds a throwaway trick from `templates/svelte-trick/`, adds an event, a query and a component with `trick:add`, then `trick:check`, `trick:test` and `trick:build`, so a broken template fails here and not in your next trick |
+| Svelte tricks | For each `*/ui` and `examples/*/ui`: `trick:verify` (`trick:check --strict` including the version bump against `origin/release/next` when `gui/`, `backend/`, `scripts/`, `SKILL.md`, `install.sh`, `uninstall.sh` or the manifest changed, lint, rebuild, `gui/` must match git) and `trick:test` |
+| Plain-JS tricks | Each `*/tests/run.sh` |
+
+The checkout uses `fetch-depth: 0` so `trick:check` can compare each trick's `version` with `origin/release/next`.
 
 Pin the versions to the host's, so a test never passes in CI on a feature the host lacks. Keep end-to-end tests out of CI unless you also run a static server and the mock in the job; the host-side run against `.beta` is the one that matters. [INF]
 
@@ -512,6 +506,7 @@ Pin the versions to the host's, so a test never passes in CI on a feature the ho
 
 ## 16. Pre-install checklist
 
+- [ ] Svelte template: `npm run trick:verify -- <folder>` passes (`trick:check --strict`, lint, a rebuilt `gui/` that matches git) and so does `npm run trick:test -- <folder>`.
 - [ ] `bash tests/run.sh` passes: backend unit, backend integration (manifest included) and GUI unit tests.
 - [ ] End-to-end tests pass against the mock locally and against `<id>.beta` on the host.
 - [ ] Every handler runs by hand against a temp data folder and prints valid JSON in under 30 s.

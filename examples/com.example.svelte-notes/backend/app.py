@@ -44,5 +44,17 @@ def list_notes() -> Result:
     return {"items": [dict(r) for r in rows]}
 
 
+# A cheap read-only query that touches the data: a smoke test after each install
+# (`curl .../_api/queries/overview`). A convention, not a platform requirement (docs/testing.md §8).
+@trick.handler("overview")
+def overview() -> Result:
+    with trick.db() as conn:
+        count = conn.execute("SELECT COUNT(*) FROM notes").fetchone()[0]
+    return {"count": count}
+
+
+# pana:handlers (npm run trick:add inserts new handlers above this line)
+
+
 if __name__ == "__main__":
     trick.run()
