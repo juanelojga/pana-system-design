@@ -6,6 +6,8 @@ export interface Note {
   text: string;
 }
 
+// pana:types (npm run trick:add inserts reply types above this line)
+
 /** A handler can fail two ways: the SDK throws (non-2xx), or it returns { ok: false }. */
 export async function call<T extends Result>(request: Promise<T>): Promise<T> {
   const r = await request;
@@ -19,6 +21,7 @@ export function createApi(trick: TrickSdk) {
     listNotes: async (): Promise<Note[]> =>
       (await call(trick.query<Result & { items: Note[] }>('list_notes'))).items,
     removeNote: (id: number) => call(trick.sendEvent<Result>('note_removed', { id })),
+    // pana:api (npm run trick:add inserts methods above this line)
   };
 }
 

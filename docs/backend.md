@@ -205,6 +205,10 @@ When `app.py` grows, create the `Trick` in its own module (say `backend/trick_ap
 
 A trick that already shipped with a schema made by `install.sh` has `user_version` 0, so write its first migration with `IF NOT EXISTS`, as above.
 
+### Add a query or event
+
+With the Svelte template, run `npm run trick:add -- <folder> event|query <name> --field key:type`. It writes the manifest entry, a `@trick.handler` stub that reads each field with `trick.payload()` or `trick.param()`, a typed method in `ui/src/lib/api.ts`, a mock handler, a `SKILL.md` line and an integration test. Fill in each `TODO(trick:add)`; `npm run trick:check -- <folder>` fails while any file names a handler the manifest lacks, or the other way round. The whole flow: [Build a trick](build-a-trick.md#3-add-each-handler).
+
 ### Rust sketch
 
 One binary serves every event and query; the wrapper passes the name.
@@ -253,7 +257,7 @@ Build the static binary on your laptop (`cargo build --release --target x86_64-u
 - State lives in `$TRICK_APP_SUPPORT`; SQLite is the norm. [DOC + CODE]
 - Use the platform's media helpers rather than writing to media storage directly. [DOC]
 - `install.sh` must be **idempotent**: create the data folder, the schema, set script permissions. Backstage reruns it on every update, and updates keep the data. [DOC + CODE]
-- `uninstall.sh` removes the data folder. [CODE: builder scaffold]
+- `uninstall.sh` removes the data folder. The installer removes only the trick folder, so data you do not delete here stays on the host. `uninstall.sh` runs only on an explicit uninstall: Backstage updates back up the trick and its data, replace the folder and run only the new `install.sh`, so data survives updates. [CODE, confirmed by Pana Dec 2026]
 - A compile step in `install.sh` is possible but no real trick does one. [INF]
 
 ## 5. How the GUI and the agent call it

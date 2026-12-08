@@ -1,11 +1,15 @@
 // Tricks with a Svelte + Vite + TypeScript GUI (docs/svelte.md).
 //
-//   npm run new-trick -- com.you.mytrick "My trick" [--dir .]
+//   npm run new-trick -- com.you.mytrick "My trick" [--dir .] [--description "..."]
+//   npm run trick:add -- <trick folder> event|query <name> [--field key:type ...] [--returns object|array] [--no-gui]
+//   npm run trick:add -- <trick folder> component <id> [<id> ...]
+//   npm run trick:check -- <trick folder> [--strict] [--ci] [--base origin/release/next]
+//   npm run trick:bump -- <trick folder> [patch|minor|major]
 //   npm run trick:dev -- <trick folder> [--port 5173]     ui/ with the mock SDK
 //   npm run trick:build -- <trick folder>                 svelte-check, then ui/ → gui/
 //   npm run trick:test -- <trick folder>                  vitest + backend tests
 //   npm run trick:preview -- <trick folder> [--port 8766] built gui/ served like Pana, real handlers
-//   npm run trick:verify -- <trick folder>                lint + format check, fails if the committed gui/ is stale
+//   npm run trick:verify -- <trick folder>                check --strict, lint, fails if the committed gui/ is stale
 //
 // <trick folder> is a path (examples/com.example.svelte-notes) or an id at the repo root.
 import { spawn, spawnSync } from 'node:child_process';
@@ -23,16 +27,31 @@ import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { extname, join, normalize, relative, resolve } from 'node:path';
 import { ROOT } from './lib/paths.mjs';
+import { check } from './lib/check.mjs';
+import {
+  camel,
+  FILES,
+  insertAbove,
+  NAME,
+  namesIn,
+  parseFields,
+  snippets,
+} from './lib/handlers.mjs';
+import { INDEX } from './lib/paths.mjs';
 import { mypy } from './lib/python.mjs';
 
 const TEMPLATE = join(ROOT, 'templates', 'svelte-trick');
 const BIN = join(ROOT, 'node_modules', '.bin');
 const [cmd, ...rest] = process.argv.slice(2);
-const flags = {};
+// --field may repeat; --strict, --ci and --no-gui take no value.
+const BOOLEAN = new Set(['strict', 'ci', 'no-gui']);
+const flags = { field: [] };
 const args = [];
 for (let i = 0; i < rest.length; i++) {
-  if (rest[i].startsWith('--')) flags[rest[i].slice(2)] = rest[++i];
-  else args.push(rest[i]);
+  if (!rest[i].startsWith('--')) args.push(rest[i]);
+  else if (BOOLEAN.has(rest[i].slice(2))) flags[rest[i].slice(2)] = true;
+  else if (rest[i] === '--field') flags.field.push(rest[++i]);
+  else flags[rest[i].slice(2)] = rest[++i];
 }
 
 function die(msg) {
@@ -90,6 +109,57 @@ function lint(dir) {
   if (mypy(dir) !== 0) process.exit(1);
 }
 
+function runCheck(dir, opts) {
+  const { errors, warnings } = check(dir, opts);
+  for (const w of warnings) console.warn(`warning: ${w}`);
+  for (const e of errors) console.error(`error: ${e}`);
+  if (errors.length)
+    die(`${relative(ROOT, dir)}: ${errors.length} problem(s). See docs/build-a-trick.md.`);
+  console.log(`${relative(ROOT, dir)}: manifest, handlers and SKILL.md agree.`);
+}
+
+// Prettier and Ruff format on the files trick:add touched, so the diff is the real change.
+function format(dir, files) {
+  const js = files.filter((f) => /\.(ts|json|md)$/.test(f)).map((f) => join(dir, f));
+  if (js.length)
+    spawnSync(join(BIN, 'prettier'), ['--write', '--log-level', 'warn', ...js], {
+      stdio: 'inherit',
+    });
+  const py = files.filter((f) => f.endsWith('.py')).map((f) => join(dir, f));
+  if (py.length && spawnSync('uvx', ['--version'], { stdio: 'ignore' }).status === 0)
+    spawnSync('uvx', ['ruff', 'format', '--quiet', ...py], { stdio: 'inherit', cwd: ROOT });
+}
+
+// Adds `<id>-dev` and `<id>-preview` to .claude/launch.json, at free ports.
+function addLaunchEntries(dest, id) {
+  const file = join(ROOT, '.claude', 'launch.json');
+  if (!existsSync(file)) return;
+  const launch = JSON.parse(readFileSync(file, 'utf8'));
+  const used = new Set(launch.configurations.map((c) => c.port));
+  const free = (from) => {
+    let p = from;
+    while (used.has(p)) p += 2;
+    used.add(p);
+    return p;
+  };
+  const folder = relative(ROOT, dest);
+  for (const [kind, from] of [
+    ['dev', 5173],
+    ['preview', 8766],
+  ]) {
+    const name = `${id}-${kind}`;
+    if (launch.configurations.some((c) => c.name === name)) continue;
+    const port = free(from);
+    launch.configurations.push({
+      name,
+      runtimeExecutable: 'npm',
+      runtimeArgs: ['run', `trick:${kind}`, '--', folder, '--port', String(port)],
+      port,
+    });
+  }
+  writeFileSync(file, JSON.stringify(launch, null, 2) + '\n');
+}
+
 const commands = {
   async new() {
     const [id, name = id?.split('.').pop()] = args;
@@ -100,7 +170,7 @@ const commands = {
     cpSync(TEMPLATE, dest, {
       recursive: true,
       filter: (src) =>
-        !/[/\\](gui|node_modules|__pycache__)([/\\]|$)/.test(
+        !/[/\\](gui|node_modules|__pycache__|\.mypy_cache|\.ruff_cache)([/\\]|$)/.test(
           relative(TEMPLATE, src).replace(/^/, '/'),
         ),
     });
@@ -126,14 +196,36 @@ const commands = {
       }
       if (file.endsWith('.sh')) chmodSync(file, 0o755);
     }
+    if (flags.description) {
+      const skill = join(dest, 'SKILL.md');
+      const oneLine = flags.description.replace(/\s+/g, ' ').trim();
+      writeFileSync(
+        skill,
+        readFileSync(skill, 'utf8').replace(/^description:.*$/m, () => `description: ${oneLine}`),
+      );
+    }
+    addLaunchEntries(dest, id);
+    // A long id or name can push a line past Prettier's width.
+    spawnSync(
+      join(BIN, 'prettier'),
+      ['--write', '--log-level', 'warn', join(dest, 'ui'), join(dest, 'manifest.json')],
+      {
+        stdio: 'inherit',
+        cwd: ROOT,
+      },
+    );
     console.log(`Created ${relative(ROOT, dest)}/`);
     await build(dest);
-    console.log(
-      `\nNext:\n  npm run trick:dev -- ${relative(ROOT, dest)}\n  npm run trick:test -- ${relative(ROOT, dest)}`,
-    );
-    console.log(
-      `Backstage installs trick folders at the root of the repo it watches (docs/getting-started.md §6).`,
-    );
+    const f = relative(ROOT, dest);
+    console.log(`
+It starts as the sample notes trick. Next (docs/build-a-trick.md):
+  npm run trick:add -- ${f} event item_added --field text:string   one per event and query
+  npm run trick:add -- ${f} component checkbox                      design components the GUI uses
+  npm run trick:dev -- ${f}                                         the GUI with the mock SDK
+  npm run trick:test -- ${f}
+  npm run trick:check -- ${f}
+Claude app: .claude/launch.json now has ${id}-dev and ${id}-preview.
+Backstage installs trick folders at the root of the repo it watches (docs/build-a-trick.md §10).`);
   },
 
   async dev() {
@@ -160,8 +252,102 @@ const commands = {
     if (existsSync(join(dir, 'tests', 'run.sh'))) run('bash', [join(dir, 'tests', 'run.sh')]);
   },
 
+  async add() {
+    const dir = trickDir(args[0]);
+    const [, kind, ...names] = args;
+    if (kind === 'component') return addComponents(dir, names);
+    const name = names[0];
+    if (!['event', 'query'].includes(kind) || !name)
+      die(
+        'Usage: npm run trick:add -- <trick folder> event|query <name> [--field key:type ...] [--returns object|array] [--no-gui]\n' +
+          '       npm run trick:add -- <trick folder> component <id> [<id> ...]',
+      );
+    if (!NAME.test(name)) die(`"${name}": use lower_snake_case, like item_added or list_items`);
+    let fields;
+    try {
+      fields = parseFields(flags.field);
+    } catch (e) {
+      die(e.message);
+    }
+    const returns = flags.returns ?? 'object';
+    if (!['object', 'array'].includes(returns)) die('--returns is object or array');
+    const n = namesIn(dir);
+    if ([...n.events, ...n.queries, ...(n.backend ?? [])].includes(name))
+      die(`"${name}" already exists in this trick`);
+
+    const code = snippets(kind, name, fields, returns);
+    const touched = [];
+    const manual = [];
+    const edit = (file, marker, text) => {
+      if (!text) return;
+      const path = join(dir, file);
+      const before = existsSync(path) ? readFileSync(path, 'utf8') : null;
+      const after = before === null ? null : insertAbove(before, marker, text);
+      if (after === null) {
+        manual.push(`--- ${file} (no "pana:${marker}" marker: paste it yourself)\n${text}`);
+        return;
+      }
+      writeFileSync(path, after);
+      if (!touched.includes(file)) touched.push(file);
+    };
+
+    const manifestPath = join(dir, FILES.manifest);
+    const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
+    manifest[code.manifest.section] = {
+      ...manifest[code.manifest.section],
+      [name]: code.manifest.entry,
+    };
+    writeFileSync(manifestPath, manifestJson(manifest));
+    touched.push(FILES.manifest);
+
+    edit('backend/app.py', 'handlers', code.backend);
+    if (!flags['no-gui']) {
+      edit(FILES.api, 'types', code.types);
+      edit(FILES.api, 'api', code.api);
+    }
+    edit(FILES.mock, kind === 'event' ? 'mock-event' : 'mock-query', code.mock);
+    edit(FILES.skill, 'handlers', code.skill);
+    edit(FILES.tests, 'tests', code.tests);
+    format(dir, touched);
+
+    console.log(`Added ${kind} ${name} to:\n  ${touched.join('\n  ')}`);
+    if (!flags['no-gui'])
+      console.log(
+        `The GUI calls it as api.${camel(name)}(${code.sampleTs ? `{ ${code.sampleTs} }` : ''}).`,
+      );
+    if (manual.length) console.log(`\n${manual.join('\n')}`);
+    console.log(
+      `\nNow fill in each TODO(trick:add): the handler in backend/app.py, the mock, the SKILL.md line and the test.\n` +
+        `npm run trick:check -- ${relative(ROOT, dir)} lists what is left.`,
+    );
+  },
+
+  async check() {
+    const dir = trickDir(args[0]);
+    runCheck(dir, { strict: !!flags.strict, ci: !!flags.ci || !!process.env.CI, base: flags.base });
+  },
+
+  async bump() {
+    const dir = trickDir(args[0]);
+    const part = args[1] ?? 'patch';
+    const at = ['major', 'minor', 'patch'].indexOf(part);
+    if (at < 0) die('Usage: npm run trick:bump -- <trick folder> [patch|minor|major]');
+    const file = join(dir, FILES.manifest);
+    const text = readFileSync(file, 'utf8');
+    const manifest = JSON.parse(text);
+    const m = /^(\d+)\.(\d+)\.(\d+)/.exec(manifest.version ?? '');
+    if (!m) die(`manifest.json: version "${manifest.version}" is not x.y.z`);
+    const v = m.slice(1).map(Number);
+    v[at]++;
+    v.fill(0, at + 1);
+    const next = v.join('.');
+    writeFileSync(file, text.replace(/("version"\s*:\s*")[^"]*"/, `$1${next}"`));
+    console.log(`${manifest.id}: ${manifest.version} → ${next}`);
+  },
+
   async verify() {
     const dir = trickDir(args[0]);
+    runCheck(dir, { strict: true, ci: !!process.env.CI, base: flags.base });
     lint(dir);
     await build(dir);
     const gui = relative(ROOT, join(dir, 'gui'));
@@ -313,6 +499,54 @@ const commands = {
     }
   },
 };
+
+// manifest.json in the template's style: one line per event and query.
+function manifestJson(manifest) {
+  const lines = Object.entries(manifest).map(([key, value]) => {
+    if ((key === 'events' || key === 'queries') && value && typeof value === 'object') {
+      const entries = Object.entries(value).map(
+        ([name, def]) =>
+          `    ${JSON.stringify(name)}: ${JSON.stringify(def)
+            .replace(/([{,])"/g, '$1 "')
+            .replace(/":/g, '": ')
+            .replace(/}/g, ' }')
+            .replace(/\{ \}/g, '{}')}`,
+      );
+      return `  ${JSON.stringify(key)}: {\n${entries.join(',\n')}\n  }`;
+    }
+    return `  ${JSON.stringify(key)}: ${JSON.stringify(value)}`;
+  });
+  return `{\n${lines.join(',\n')}\n}\n`;
+}
+
+// Adds design component ids to panaTrick({ components: [...] }) in ui/vite.config.ts.
+function addComponents(dir, ids) {
+  if (!ids.length) die('Usage: npm run trick:add -- <trick folder> component <id> [<id> ...]');
+  const unknown = ids.filter((id) => !INDEX.components[id]);
+  if (unknown.length)
+    die(
+      `Unknown design component(s): ${unknown.join(', ')}. The ids are the pages in docs/components/.`,
+    );
+  const file = join(dir, 'ui', 'vite.config.ts');
+  const text = readFileSync(file, 'utf8');
+  const m = /components:\s*\[([\s\S]*?)\]/.exec(text);
+  if (!m) die('ui/vite.config.ts: no panaTrick({ components: [...] }) to add to');
+  const have = [...m[1].matchAll(/['"]([\w-]+)['"]/g)].map((x) => x[1]);
+  const add = ids.filter((id) => !have.includes(id));
+  if (!add.length) return console.log('Already there.');
+  const list = [...have, ...add].map((id) => `'${id}'`).join(', ');
+  writeFileSync(
+    file,
+    text.slice(0, m.index) + `components: [${list}]` + text.slice(m.index + m[0].length),
+  );
+  format(dir, ['ui/vite.config.ts']);
+  console.log(`Added ${add.join(', ')}. Copy their markup from docs/components/<id>.md.`);
+  const bound = add.filter((id) => INDEX.components[id].js?.length);
+  if (bound.length)
+    console.log(
+      `${bound.join(', ')} ship JS: if it binds to an element, attach it with use:pana (docs/svelte.md §4) and declare its global in ui/src/pana.d.ts.`,
+    );
+}
 
 // A stand-in for trick.v3.js: same four members and failure modes, no token,
 // history bridge or media tickets (check those on a real Pana).

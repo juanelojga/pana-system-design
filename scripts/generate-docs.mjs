@@ -1,6 +1,7 @@
 // Writes docs/README.md, docs/components/<id>.md, docs/templates/<id>.md and
 // docs/tokens.md from the pinned design system and data/catalog.json
-// (run `npm run shots` first). docs/getting-started.md, docs/frontend.md, docs/backend.md and docs/testing.md are hand-written.
+// (run `npm run shots` first). docs/build-a-trick.md, docs/getting-started.md, docs/frontend.md, docs/backend.md,
+// docs/testing.md and docs/svelte.md are hand-written.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DATA, DESIGN, DOCS, INDEX, RELEASE, TAG, TEMPLATES, sourceUrl } from './lib/paths.mjs';
@@ -169,7 +170,8 @@ Documentation of every component in the [Pana Design System](https://github.com/
 
 ${banner}
 
-- **[Getting started: build a trick with the design system](getting-started.md)**
+- **[Build a trick, start to finish](build-a-trick.md)**: the one path from an empty folder to a trick on your Pana, UI and backend, with \`npm run new-trick\`, \`trick:add\` and \`trick:check\`
+- **[Getting started: build a trick with the design system](getting-started.md)**: the plain HTML/JS path, no build step
 - **[Building a trick GUI](frontend.md)**: the SDK, refresh, navigation, deep links, the iframe, security, local mocks
 - **[Building a trick backend](backend.md)**: handlers, manifest fields, languages (Python, Rust, …)
 - **[Testing a trick](testing.md)**: validation, handlers, logs, the dev loop, Backstage test builds, unit, integration and end-to-end tests, CI, common mistakes

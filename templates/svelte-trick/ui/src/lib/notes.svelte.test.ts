@@ -1,9 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import { NotesStore } from './notes.svelte';
-import type { Api } from './api';
+import { createApi, type Api } from './api';
 
+// Every api method fails unless a test replaces it, so new handlers need no change here.
+const sdk = { id: 'com.test', query: vi.fn(), sendEvent: vi.fn(), notify: vi.fn() };
 const fakeApi = (listNotes: Api['listNotes']): Api => ({
-  trickId: 'com.test',
+  ...createApi(sdk),
   listNotes,
   removeNote: vi.fn().mockResolvedValue({ ok: true }),
 });

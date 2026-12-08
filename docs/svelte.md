@@ -43,9 +43,13 @@ Backstage installs trick folders that sit at the **root** of the repo it watches
 | `npm run trick:build -- <folder>` | `svelte-check` (fails on warnings), then `vite build` into `gui/`. |
 | `npm run trick:test -- <folder>` | vitest on `ui/`, then `tests/run.sh` (backend). |
 | `npm run trick:preview -- <folder>` | Serves the **built** `gui/` under `/tricks/<id>/` the way Pana does, and runs the real handlers. |
-| `npm run trick:verify -- <folder>` | Lints and format-checks the trick, rebuilds, and fails if `gui/` differs from what git has: run it before you push. |
+| `npm run trick:add -- <folder> event\|query <name> [--field key:type]…` | Adds a handler to `manifest.json`, `backend/app.py`, `api.ts`, the mock, `SKILL.md` and the backend tests, marked `TODO(trick:add)` ([build a trick §3](build-a-trick.md#3-add-each-handler)). |
+| `npm run trick:add -- <folder> component <id>…` | Adds design components to `ui/vite.config.ts`. |
+| `npm run trick:check -- <folder> [--strict]` | Validates the manifest the way the validator and installer do, checks that every file names the same handlers, and lists leftover `TODO(trick:add)`s and an unbumped version. |
+| `npm run trick:bump -- <folder> [patch\|minor\|major]` | Bumps `version` in `manifest.json`. |
+| `npm run trick:verify -- <folder>` | Runs `trick:check --strict`, lints and format-checks the trick, rebuilds, and fails if `gui/` differs from what git has: run it before you push. |
 
-`<folder>` is a path such as `examples/com.example.svelte-notes`, or an id at the repo root. `.claude/launch.json` has `svelte-notes-dev` and `svelte-notes-preview` entries to copy for your trick.
+`<folder>` is a path such as `examples/com.example.svelte-notes`, or an id at the repo root. Keep it inside this repo: the build resolves from its `node_modules`. `new-trick` adds `<id>-dev` and `<id>-preview` entries to `.claude/launch.json`.
 
 ## 3. What the build produces, and why
 
@@ -141,12 +145,12 @@ npm run format
 ## 7. Release
 
 1. `npm run trick:verify -- <folder>`: lints, rebuilds and fails if `gui/` is not what you are about to commit. CI (`.github/workflows/check.yml`) runs it on every pull request.
-2. Bump `version` in `manifest.json`.
+2. Bump `version`: `npm run trick:bump -- <folder>`. CI fails when the trick changed and the version did not.
 3. Commit `ui/` and `gui/` together, then push. Backstage installs `main` on Production, `release/next` on Development, any other branch on Preview.
 
 **New design system version:** update the submodule (README, "Update to a new design system version"), then rebuild each trick and commit its `gui/`.
 
 ## Open questions
 
-1. Whether the trick validator minds extra top-level folders such as `ui/` was not checked. The [notes example](../examples/com.example.notes/) ships `tests/` the same way. [INF]
+1. ~~Whether the trick validator minds extra top-level folders such as `ui/`.~~ It does not: neither the validator nor the installer checks the layout. [CODE, confirmed by Pana Dec 2026]
 2. The validator scans `gui/**/*.js` for URL params the GUI reads ([frontend §7](frontend.md#7-deep-links)). It sees the minified `app.js`, so read params with `new URLSearchParams(location.search).get('x')` written literally, and declare each in `links`; whether it recognizes them after minification was not checked. [INF]

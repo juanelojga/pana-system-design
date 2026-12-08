@@ -4,7 +4,8 @@ Documentation of every component in the [Pana Design System](https://github.com/
 
 > Generated from [pana-design-system v0.1.0](https://github.com/ultr4nerd/pana-design-system/tree/v0.1.0) by `npm run docs`. Do not edit by hand.
 
-- **[Getting started: build a trick with the design system](getting-started.md)**
+- **[Build a trick, start to finish](build-a-trick.md)**: the one path from an empty folder to a trick on your Pana, UI and backend, with `npm run new-trick`, `trick:add` and `trick:check`
+- **[Getting started: build a trick with the design system](getting-started.md)**: the plain HTML/JS path, no build step
 - **[Building a trick GUI](frontend.md)**: the SDK, refresh, navigation, deep links, the iframe, security, local mocks
 - **[Building a trick backend](backend.md)**: handlers, manifest fields, languages (Python, Rust, …)
 - **[Testing a trick](testing.md)**: validation, handlers, logs, the dev loop, Backstage test builds, unit, integration and end-to-end tests, CI, common mistakes
