@@ -17,6 +17,11 @@ npm install
 npx playwright install chromium
 ```
 
+## Branches
+
+- `release/next` is the development branch and the default branch: open every pull request against it.
+- `main` is production. It changes only through a release pull request from `release/next` to `main`, when a round of development is done.
+
 ## Regenerate
 
 ```bash
