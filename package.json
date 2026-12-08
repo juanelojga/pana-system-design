@@ -20,6 +20,7 @@
     "trick:preview": "node scripts/trick.mjs preview",
     "trick:verify": "node scripts/trick.mjs verify",
     "trick:add": "node scripts/trick.mjs add",
+    "trick:remove": "node scripts/trick.mjs remove",
     "trick:check": "node scripts/trick.mjs check",
     "trick:bump": "node scripts/trick.mjs bump",
     "trick:sync-py": "node scripts/py.mjs sync",
