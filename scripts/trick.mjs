@@ -205,12 +205,8 @@ const commands = {
     }
     if (flags.description) {
       const skill = join(dest, 'SKILL.md');
-      const plain = flags.description.replace(/\s+/g, ' ').trim();
-      // Quote it when YAML would read it as anything but a plain string (a colon, a #, ...).
-      const oneLine =
-        /: | #|^[-?:,[\]{}#&*!|>'"%@`]|[:\s]$/.test(plain) || plain === ''
-          ? JSON.stringify(plain)
-          : plain;
+      // Always a quoted YAML string, so a colon, a # or "null" stays text.
+      const oneLine = JSON.stringify(flags.description.replace(/\s+/g, ' ').trim());
       writeFileSync(
         skill,
         readFileSync(skill, 'utf8').replace(/^description:.*$/m, () => `description: ${oneLine}`),

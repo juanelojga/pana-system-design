@@ -25,9 +25,15 @@ export const TODO = 'TODO(trick:add)';
 export const NAME = /^[a-z][a-z0-9_]*$/;
 
 // trick:add writes `def <name>()` at the top level of backend/app.py, so a handler name must
-// not be a Python keyword or rebind a name the module already defines or imports.
+// not be a Python keyword, shadow a builtin, or rebind a name the module defines or imports.
+// Hard keywords only: the soft keywords match, case and _ are valid function names.
 const PY_KEYWORDS = new Set(
-  'and as assert async await break class continue def del elif else except finally for from global if import in is lambda nonlocal not or pass raise return try while with yield match case type'.split(
+  'and as assert async await break class continue def del elif else except finally for from global if import in is lambda nonlocal not or pass raise return try while with yield'.split(
+    ' ',
+  ),
+);
+const PY_BUILTINS = new Set(
+  'abs aiter all anext any ascii bin bool breakpoint bytearray bytes callable chr classmethod compile complex delattr dict dir divmod enumerate eval exec exit filter float format frozenset getattr globals hasattr hash help hex id input int isinstance issubclass iter len list locals map max memoryview min next object oct open ord pow print property quit range repr reversed round set setattr slice sorted staticmethod str sum super tuple type vars zip'.split(
     ' ',
   ),
 );
@@ -35,12 +41,18 @@ const PY_KEYWORDS = new Set(
 /** Why `name` cannot be a Python function in `appPy`, or null when it can. */
 export function pythonClash(name, appPy) {
   if (PY_KEYWORDS.has(name)) return `"${name}" is a Python keyword`;
+  if (PY_BUILTINS.has(name)) return `"${name}" would shadow the Python builtin ${name}()`;
+  if (appPy === null) return null;
+  // `from x import (\n a,\n b,\n)` → `from x import a, b,`, so the import test sees every name.
+  const flat = appPy.replace(
+    /\bimport\s*\(([^)]*)\)/g,
+    (_, names) => `import ${names.replace(/\s+/g, ' ')}`,
+  );
   const defined = new RegExp(
     `^(?:(?:async\\s+)?def\\s+${name}\\b|class\\s+${name}\\b|${name}\\s*[:=]|(?:from\\s+\\S+\\s+)?import\\b.*\\b${name}\\b)`,
     'm',
   );
-  if (appPy !== null && defined.test(appPy))
-    return `backend/app.py already defines or imports "${name}"`;
+  if (defined.test(flat)) return `backend/app.py already defines or imports "${name}"`;
   return null;
 }
 

@@ -166,7 +166,18 @@ export function check(dir, { strict = false, ci = false, base = 'origin/release/
       } catch {
         oldManifest = {};
       }
-      const withoutVersion = (m) => JSON.stringify({ ...m, version: undefined });
+      // Key order does not matter: sort object keys before comparing.
+      const sorted = (v) =>
+        v && typeof v === 'object' && !Array.isArray(v)
+          ? Object.fromEntries(
+              Object.keys(v)
+                .sort()
+                .map((k) => [k, sorted(v[k])]),
+            )
+          : Array.isArray(v)
+            ? v.map(sorted)
+            : v;
+      const withoutVersion = (m) => JSON.stringify(sorted({ ...m, version: undefined }));
       const changed = filesChanged || withoutVersion(oldManifest) !== withoutVersion(manifest);
       if (changed && oldManifest.version === manifest.version)
         (ci ? errors : warnings).push(

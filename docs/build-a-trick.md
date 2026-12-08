@@ -206,7 +206,7 @@ npm run trick:verify -- com.you.todo     # trick:check --strict, lint, rebuild, 
 
 ## 10. Release
 
-1. **Bump the version** for every change you ship. CI fails when `gui/`, `backend/`, `scripts/` or `SKILL.md` changed and the version did not:
+1. **Bump the version** for every change you ship. CI fails when `gui/`, `backend/`, `scripts/`, `SKILL.md`, `install.sh`, `uninstall.sh` or anything in `manifest.json` besides `version` changed and the version did not:
    ```bash
    npm run trick:bump -- com.you.todo            # patch; or minor / major
    ```

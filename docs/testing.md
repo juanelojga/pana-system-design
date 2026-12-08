@@ -474,7 +474,7 @@ This repo's workflow is [`.github/workflows/check.yml`](../.github/workflows/che
 | --- | --- |
 | Code style | `npm run check`: Prettier, ESLint, and for Python `pana_trick.py` in sync, Ruff and `mypy --strict` |
 | Template | Scaffolds a throwaway trick from `templates/svelte-trick/`, adds an event, a query and a component with `trick:add`, then `trick:check`, `trick:test` and `trick:build`, so a broken template fails here and not in your next trick |
-| Svelte tricks | For each `*/ui` and `examples/*/ui`: `trick:verify` (`trick:check --strict` including the version bump against `origin/release/next`, lint, rebuild, `gui/` must match git) and `trick:test` |
+| Svelte tricks | For each `*/ui` and `examples/*/ui`: `trick:verify` (`trick:check --strict` including the version bump against `origin/release/next` when `gui/`, `backend/`, `scripts/`, `SKILL.md`, `install.sh`, `uninstall.sh` or the manifest changed, lint, rebuild, `gui/` must match git) and `trick:test` |
 | Plain-JS tricks | Each `*/tests/run.sh` |
 
 The checkout uses `fetch-depth: 0` so `trick:check` can compare each trick's `version` with `origin/release/next`.
