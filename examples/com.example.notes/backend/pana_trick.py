@@ -186,9 +186,15 @@ class Trick:
             conn.row_factory = sqlite3.Row
             conn.execute("PRAGMA foreign_keys = ON")
             self._migrate(conn)
-            conn.autocommit = False
-            with conn:
+            # IMMEDIATE takes the write lock up front: a read-then-write block then waits
+            # out the busy timeout instead of failing at once with "database is locked".
+            conn.execute("BEGIN IMMEDIATE")
+            try:
                 yield conn
+            except BaseException:
+                conn.execute("ROLLBACK")
+                raise
+            conn.execute("COMMIT")
         finally:
             conn.close()
 
