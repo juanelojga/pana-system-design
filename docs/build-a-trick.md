@@ -206,10 +206,7 @@ npm run trick:verify -- com.you.todo     # trick:check --strict, lint, rebuild, 
 
 ## 10. Release
 
-1. **Bump the version** for every change you ship. CI fails when `gui/`, `backend/`, `scripts/`, `SKILL.md`, `install.sh`, `uninstall.sh` or anything in `manifest.json` besides `version` changed and the version did not:
-   ```bash
-   npm run trick:bump -- com.you.todo            # patch; or minor / major
-   ```
+1. **Leave `version` alone.** When a merge into `release/next` or `main` changes `gui/`, `backend/`, `scripts/`, `SKILL.md`, `install.sh`, `uninstall.sh` or anything in `manifest.json` besides `version`, [`.github/workflows/bump.yml`](../.github/workflows/bump.yml) bumps that trick's patch version and commits it. After a merge into `main` it also merges `main` back into `release/next`. For a minor or major version, run `npm run trick:bump -- com.you.todo minor` in a PR of its own.
 2. **Commit `ui/` and `gui/` together.** Pana serves only `gui/`, and Backstage runs no build.
 3. **Push a branch and open a PR against `release/next`.** CI runs `npm run check` and `trick:verify` and `trick:test` for every trick.
 4. **Backstage installs by branch**:
@@ -242,12 +239,13 @@ More: [testing §15](testing.md#15-common-mistakes) and the [pre-install checkli
 | `npm run new-trick -- <id> "<Name>" [--description "..."] [--dir .]` | Scaffold from the template, then build. |
 | `npm run trick:add -- <f> event\|query <name> [--field k:type]… [--returns object\|array] [--no-gui]` | Add a handler to all six files. |
 | `npm run trick:add -- <f> component <id>…` | Add design components to `ui/vite.config.ts`. |
-| `npm run trick:check -- <f> [--strict] [--ci]` | Manifest validation, handler names in sync, leftovers, version bump. |
+| `npm run trick:check -- <f> [--strict] [--base <ref>]` | Manifest validation, handler names in sync, leftovers; warns when the branch changed `version`. |
 | `npm run trick:dev -- <f>` | The GUI on the mock SDK, with hot reload. |
 | `npm run trick:test -- <f>` | vitest, then `tests/run.sh`. |
 | `npm run trick:build -- <f>` | `svelte-check`, then `ui/` → `gui/`. |
 | `npm run trick:preview -- <f>` | The built `gui/` and the real handlers, served under `/tricks/<id>/`. |
-| `npm run trick:bump -- <f> [patch\|minor\|major]` | Bump `version` in `manifest.json`. |
+| `npm run trick:bump -- <f> [patch\|minor\|major]` | Bump `version` in `manifest.json`. Merges bump patch for you. |
+| `npm run trick:bump -- --changed-since <ref>` | Bump every trick that changed since `<ref>`, as `bump.yml` does. |
 | `npm run trick:verify -- <f>` | `check --strict`, lint, rebuild, and fail if `gui/` differs from git. |
 
 `<f>` is the trick folder: a path, or an id at the repo root.

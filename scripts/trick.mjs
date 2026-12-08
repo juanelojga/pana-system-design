@@ -3,8 +3,9 @@
 //   npm run new-trick -- com.you.mytrick "My trick" [--dir .] [--description "..."]
 //   npm run trick:add -- <trick folder> event|query <name> [--field key:type ...] [--returns object|array] [--no-gui]
 //   npm run trick:add -- <trick folder> component <id> [<id> ...]
-//   npm run trick:check -- <trick folder> [--strict] [--ci] [--base origin/release/next]
+//   npm run trick:check -- <trick folder> [--strict] [--base origin/release/next]
 //   npm run trick:bump -- <trick folder> [patch|minor|major]
+//   npm run trick:bump -- --changed-since <ref> [patch|minor|major]   every trick changed since <ref>
 //   npm run trick:dev -- <trick folder> [--port 5173]     ui/ with the mock SDK
 //   npm run trick:build -- <trick folder>                 svelte-check, then ui/ → gui/
 //   npm run trick:test -- <trick folder>                  vitest + backend tests
@@ -27,7 +28,7 @@ import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { extname, join, normalize, relative, resolve } from 'node:path';
 import { ROOT } from './lib/paths.mjs';
-import { check } from './lib/check.mjs';
+import { changedSince, check, ID } from './lib/check.mjs';
 import {
   camel,
   FILES,
@@ -43,11 +44,9 @@ import { mypy } from './lib/python.mjs';
 
 const TEMPLATE = join(ROOT, 'templates', 'svelte-trick');
 const BIN = join(ROOT, 'node_modules', '.bin');
-// CI=false or CI=0 means not CI.
-const IN_CI = !['', '0', 'false'].includes((process.env.CI ?? '').toLowerCase());
 const [cmd, ...rest] = process.argv.slice(2);
-// --field may repeat; --strict, --ci and --no-gui take no value.
-const BOOLEAN = new Set(['strict', 'ci', 'no-gui']);
+// --field may repeat; --strict and --no-gui take no value.
+const BOOLEAN = new Set(['strict', 'no-gui']);
 const flags = { field: [] };
 const args = [];
 for (let i = 0; i < rest.length; i++) {
@@ -75,6 +74,32 @@ function trickDir(arg) {
       return dir;
   }
   die(`${arg}: not a Svelte trick folder (needs manifest.json and ui/vite.config.ts)`);
+}
+
+// Every trick folder: <id>/ at the repo root and examples/<id>/, Svelte or plain JS.
+function allTricks() {
+  return [ROOT, join(ROOT, 'examples')].flatMap((parent) =>
+    readdirSync(parent)
+      .filter((f) => ID.test(f) && existsSync(join(parent, f, 'manifest.json')))
+      .map((f) => join(parent, f)),
+  );
+}
+
+function bumpVersion(dir, part) {
+  const at = ['major', 'minor', 'patch'].indexOf(part);
+  const file = join(dir, FILES.manifest);
+  const text = readFileSync(file, 'utf8');
+  const manifest = JSON.parse(text);
+  const m = /^(\d+)\.(\d+)\.(\d+)(-.+)?$/.exec(manifest.version ?? '');
+  if (!m) die(`${relative(ROOT, file)}: version "${manifest.version}" is not x.y.z`);
+  const v = m.slice(1, 4).map(Number);
+  // A prerelease comes before its release: 1.2.0-rc.1 bumps to 1.2.0 when every part below
+  // the one bumped is already 0 (semver, as npm version does it).
+  if (!(m[4] && v.slice(at + 1).every((x) => x === 0))) v[at]++;
+  v.fill(0, at + 1);
+  const next = v.join('.');
+  writeFileSync(file, text.replace(/("version"\s*:\s*")[^"]*"/, `$1${next}"`));
+  console.log(`${manifest.id}: ${manifest.version} → ${next}`);
 }
 
 function run(bin, argv, opts = {}) {
@@ -346,32 +371,34 @@ Backstage installs trick folders at the root of the repo it watches (docs/build-
 
   async check() {
     const dir = trickDir(args[0]);
-    runCheck(dir, { strict: !!flags.strict, ci: !!flags.ci || IN_CI, base: flags.base });
+    runCheck(dir, { strict: !!flags.strict, base: flags.base });
   },
 
+  // Versions are bumped on merge by .github/workflows/bump.yml, which runs --changed-since.
   async bump() {
-    const dir = trickDir(args[0]);
-    const part = args[1] ?? 'patch';
-    const at = ['major', 'minor', 'patch'].indexOf(part);
-    if (at < 0) die('Usage: npm run trick:bump -- <trick folder> [patch|minor|major]');
-    const file = join(dir, FILES.manifest);
-    const text = readFileSync(file, 'utf8');
-    const manifest = JSON.parse(text);
-    const m = /^(\d+)\.(\d+)\.(\d+)(-.+)?$/.exec(manifest.version ?? '');
-    if (!m) die(`manifest.json: version "${manifest.version}" is not x.y.z`);
-    const v = m.slice(1, 4).map(Number);
-    // A prerelease comes before its release: 1.2.0-rc.1 bumps to 1.2.0 when every part below
-    // the one bumped is already 0 (semver, as npm version does it).
-    if (!(m[4] && v.slice(at + 1).every((x) => x === 0))) v[at]++;
-    v.fill(0, at + 1);
-    const next = v.join('.');
-    writeFileSync(file, text.replace(/("version"\s*:\s*")[^"]*"/, `$1${next}"`));
-    console.log(`${manifest.id}: ${manifest.version} → ${next}`);
+    const bySince = 'changed-since' in flags;
+    const since = flags['changed-since'];
+    const part = (bySince ? args[0] : args[1]) ?? 'patch';
+    if (!['major', 'minor', 'patch'].includes(part))
+      die(
+        'Usage: npm run trick:bump -- <trick folder> [patch|minor|major]\n' +
+          '       npm run trick:bump -- --changed-since <ref> [patch|minor|major]',
+      );
+    if (!bySince) return bumpVersion(trickDir(args[0]), part);
+    // An unknown ref (empty, or the all-zero SHA of a new branch) would bump nothing quietly.
+    const ref = spawnSync('git', ['rev-parse', '--verify', '--quiet', `${since}^{commit}`], {
+      cwd: ROOT,
+    });
+    if (!since || ref.status !== 0) die(`--changed-since: "${since ?? ''}" is not a commit`);
+    // A trick that is new since the ref keeps the version it was created with.
+    const changed = allTricks().filter((dir) => changedSince(dir, since)?.changed);
+    for (const dir of changed) bumpVersion(dir, part);
+    if (!changed.length) console.log(`No trick changed since ${since}.`);
   },
 
   async verify() {
     const dir = trickDir(args[0]);
-    runCheck(dir, { strict: true, ci: IN_CI, base: flags.base });
+    runCheck(dir, { strict: true, base: flags.base });
     lint(dir);
     await build(dir);
     const gui = relative(ROOT, join(dir, 'gui'));

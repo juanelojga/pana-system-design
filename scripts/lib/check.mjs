@@ -34,12 +34,11 @@ const git = (...argv) => spawnSync('git', argv, { cwd: ROOT, encoding: 'utf8' })
 
 /**
  * @param {string} dir the trick folder
- * @param {{ strict?: boolean, ci?: boolean, base?: string }} opts
+ * @param {{ strict?: boolean, base?: string }} opts
  *   strict: leftover TODO(trick:add) placeholders are errors, not warnings.
- *   ci: a changed trick whose version was not bumped is an error, not a warning.
  *   base: the git ref to compare the version with (default origin/release/next).
  */
-export function check(dir, { strict = false, ci = false, base = 'origin/release/next' } = {}) {
+export function check(dir, { strict = false, base = 'origin/release/next' } = {}) {
   const errors = [];
   const warnings = [];
   const rel = (p) => relative(dir, p);
@@ -146,52 +145,67 @@ export function check(dir, { strict = false, ci = false, base = 'origin/release/
       `${todos.length} ${TODO} placeholder(s) left to fill in:\n    ${todos.join('\n    ')}`,
     );
 
-  // 4. Version bump ------------------------------------------------------------
-  const path = relative(ROOT, dir);
-  if (git('rev-parse', '--verify', '--quiet', base).status === 0) {
-    const old = git('show', `${base}:${path}/manifest.json`);
-    if (old.status === 0) {
-      // What ships to the host: the files Pana serves or runs, and the manifest itself.
-      const shipped = [
-        `${path}/gui`,
-        `${path}/backend`,
-        `${path}/SKILL.md`,
-        `${path}/scripts`,
-        `${path}/install.sh`,
-        `${path}/uninstall.sh`,
-      ];
-      // Tracked changes, plus new files not yet added to git.
-      const filesChanged =
-        git('diff', '--quiet', base, '--', ...shipped).status !== 0 ||
-        git('ls-files', '--others', '--exclude-standard', '--', ...shipped)
-          .stdout.split('\n')
-          // Dotfiles (.DS_Store, editor swap files) never ship.
-          .some((f) => f && !basename(f).startsWith('.'));
-      let oldManifest;
-      try {
-        oldManifest = JSON.parse(old.stdout);
-      } catch {
-        oldManifest = {};
-      }
-      // Key order does not matter: sort object keys before comparing.
-      const sorted = (v) =>
-        v && typeof v === 'object' && !Array.isArray(v)
-          ? Object.fromEntries(
-              Object.keys(v)
-                .sort()
-                .map((k) => [k, sorted(v[k])]),
-            )
-          : Array.isArray(v)
-            ? v.map(sorted)
-            : v;
-      const withoutVersion = (m) => JSON.stringify(sorted({ ...m, version: undefined }));
-      const changed = filesChanged || withoutVersion(oldManifest) !== withoutVersion(manifest);
-      if (changed && oldManifest.version === manifest.version)
-        (ci ? errors : warnings).push(
-          `version is still ${manifest.version} but the trick changed since ${base}: npm run trick:bump -- ${path}`,
-        );
-    }
-  }
+  // 4. Version ----------------------------------------------------------------
+  // Versions are bumped automatically when a change merges into release/next or main
+  // (.github/workflows/bump.yml), so a branch should leave `version` alone.
+  // Compare with where this branch left `base`, not its tip, which may have been bumped since.
+  const fork = git('merge-base', base, 'HEAD');
+  const since = fork.status === 0 ? changedSince(dir, fork.stdout.trim()) : null;
+  if (since && since.version !== manifest.version)
+    warnings.push(
+      `version changed from ${since.version} to ${manifest.version} on this branch: leave it, ` +
+        `the bump workflow bumps it when this merges into release/next or main`,
+    );
 
   return { errors, warnings };
+}
+
+// Key order does not matter: sort object keys before comparing.
+const sorted = (v) =>
+  v && typeof v === 'object' && !Array.isArray(v)
+    ? Object.fromEntries(
+        Object.keys(v)
+          .sort()
+          .map((k) => [k, sorted(v[k])]),
+      )
+    : Array.isArray(v)
+      ? v.map(sorted)
+      : v;
+
+/**
+ * How a trick compares with a git ref. Returns null when the ref or the trick's manifest
+ * at that ref does not exist (a new trick), otherwise { version, changed }: the version
+ * at the ref, and whether anything that ships to the host changed since, the manifest
+ * apart from `version` included.
+ * @param {string} dir the trick folder
+ * @param {string} base a git ref or commit
+ */
+export function changedSince(dir, base) {
+  const path = relative(ROOT, dir);
+  if (git('rev-parse', '--verify', '--quiet', `${base}^{commit}`).status !== 0) return null;
+  const old = git('show', `${base}:${path}/manifest.json`);
+  if (old.status !== 0) return null;
+  let oldManifest;
+  try {
+    oldManifest = JSON.parse(old.stdout);
+  } catch {
+    oldManifest = {};
+  }
+  const manifest = JSON.parse(readFileSync(join(dir, FILES.manifest), 'utf8'));
+  // What ships to the host: the files Pana serves or runs, and the manifest itself.
+  const shipped = ['gui', 'backend', 'SKILL.md', 'scripts', 'install.sh', 'uninstall.sh'].map(
+    (f) => `${path}/${f}`,
+  );
+  // Tracked changes, plus new files not yet added to git.
+  const filesChanged =
+    git('diff', '--quiet', base, '--', ...shipped).status !== 0 ||
+    git('ls-files', '--others', '--exclude-standard', '--', ...shipped)
+      .stdout.split('\n')
+      // Dotfiles (.DS_Store, editor swap files) never ship.
+      .some((f) => f && !basename(f).startsWith('.'));
+  const withoutVersion = (m) => JSON.stringify(sorted({ ...m, version: undefined }));
+  return {
+    version: oldManifest.version,
+    changed: filesChanged || withoutVersion(oldManifest) !== withoutVersion(manifest),
+  };
 }

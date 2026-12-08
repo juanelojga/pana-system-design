@@ -1,6 +1,6 @@
 ---
 name: build-trick
-description: Build a complete Pana trick (Svelte GUI + Python backend) from a description, end to end, in this repo. Use when Juan asks to "make a trick", "build a trick that…", "new trick", "add a query/event to <trick>", or "crea un trick". Covers scaffolding, handlers, backend, GUI, mock, SKILL.md, tests, preview, version bump and the PR.
+description: Build a complete Pana trick (Svelte GUI + Python backend) from a description, end to end, in this repo. Use when Juan asks to "make a trick", "build a trick that…", "new trick", "add a query/event to <trick>", or "crea un trick". Covers scaffolding, handlers, backend, GUI, mock, SKILL.md, tests, preview and the PR.
 ---
 
 # Build a trick
@@ -100,10 +100,9 @@ Then preview the built trick with the real handlers:
 
 ## 8. Ship
 
-1. Bump the version: `npm run trick:bump -- <id>`.
-2. Create a branch from `release/next` (never commit to `main` or `release/next` directly).
-3. Commit `ui/` and `gui/` together. Commit only when Juan asks.
-4. Open the PR against `release/next`.
+1. Create a branch from `release/next` (never commit to `main` or `release/next` directly).
+2. Commit `ui/` and `gui/` together. Commit only when Juan asks. Leave `version` in `manifest.json` alone: `.github/workflows/bump.yml` bumps it when the PR merges into `release/next`, and again on release to `main`.
+3. Open the PR against `release/next`.
 5. Tell Juan:
    - Backstage installs the branch on the Preview channel as `<id>.beta`.
    - After he merges, Development picks it up.

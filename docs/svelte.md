@@ -45,8 +45,8 @@ Backstage installs trick folders that sit at the **root** of the repo it watches
 | `npm run trick:preview -- <folder>` | Serves the **built** `gui/` under `/tricks/<id>/` the way Pana does, and runs the real handlers. |
 | `npm run trick:add -- <folder> event\|query <name> [--field key:type]…` | Adds a handler to `manifest.json`, `backend/app.py`, `api.ts`, the mock, `SKILL.md` and the backend tests, marked `TODO(trick:add)` ([build a trick §3](build-a-trick.md#3-add-each-handler)). |
 | `npm run trick:add -- <folder> component <id>…` | Adds design components to `ui/vite.config.ts`. |
-| `npm run trick:check -- <folder> [--strict]` | Validates the manifest the way the validator and installer do, checks that every file names the same handlers, and lists leftover `TODO(trick:add)`s and an unbumped version. |
-| `npm run trick:bump -- <folder> [patch\|minor\|major]` | Bumps `version` in `manifest.json`. |
+| `npm run trick:check -- <folder> [--strict]` | Validates the manifest the way the validator and installer do, checks that every file names the same handlers, and lists leftover `TODO(trick:add)`s. Warns when the branch changed `version`. |
+| `npm run trick:bump -- <folder> [patch\|minor\|major]` | Bumps `version` in `manifest.json`. Merges into `release/next` and `main` bump patch for you. |
 | `npm run trick:verify -- <folder>` | Runs `trick:check --strict`, lints and format-checks the trick, rebuilds, and fails if `gui/` differs from what git has: run it before you push. |
 
 `<folder>` is a path such as `examples/com.example.svelte-notes`, or an id at the repo root. Keep it inside this repo: the build resolves from its `node_modules`. `new-trick` adds `<id>-dev` and `<id>-preview` entries to `.claude/launch.json`.
@@ -145,7 +145,7 @@ npm run format
 ## 7. Release
 
 1. `npm run trick:verify -- <folder>`: lints, rebuilds and fails if `gui/` is not what you are about to commit. CI (`.github/workflows/check.yml`) runs it on every pull request.
-2. Bump `version`: `npm run trick:bump -- <folder>`. CI fails when the trick changed and the version did not.
+2. Leave `version` alone: a merge into `release/next` or `main` bumps the patch version of every trick it changed ([`.github/workflows/bump.yml`](../.github/workflows/bump.yml)).
 3. Commit `ui/` and `gui/` together, then push. Backstage installs `main` on Production, `release/next` on Development, any other branch on Preview.
 
 **New design system version:** update the submodule (README, "Update to a new design system version"), then rebuild each trick and commit its `gui/`.
