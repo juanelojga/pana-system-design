@@ -11,6 +11,9 @@ interface Window {
   PanaToast?: { show(options: PanaToastOptions): { dismiss(): void; el: HTMLElement } };
   PanaIcons?: { svg(name: string, cls?: string): string; names: string[] };
   PanaHaptics?: { press(): void };
-  PanaDialog?: { open(dialog: HTMLDialogElement, opener?: Element): void; close(dialog: HTMLDialogElement): void };
+  PanaDialog?: {
+    open(dialog: HTMLDialogElement, opener?: Element): void;
+    close(dialog: HTMLDialogElement): void;
+  };
   PanaTooltip?: { attach(el: Element, label: string): void };
 }

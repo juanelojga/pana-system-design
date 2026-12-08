@@ -72,7 +72,8 @@ export class NotesStore {
     const onMessage = (event: MessageEvent) => {
       if (event.source !== window.parent) return; // only the Pana app
       const d = event.data;
-      if (d?.type === 'mano-trick-data-changed' && d.trick_id === this.#api.trickId) void this.refresh();
+      if (d?.type === 'mano-trick-data-changed' && d.trick_id === this.#api.trickId)
+        void this.refresh();
     };
     const onVisible = () => {
       if (!document.hidden) void this.refresh();

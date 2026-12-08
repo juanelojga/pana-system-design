@@ -3,7 +3,11 @@ import { describe, expect, it, vi } from 'vitest';
 import App from './App.svelte';
 import type { Api } from './lib/api';
 
-const api = (listNotes: Api['listNotes']): Api => ({ trickId: 'com.test', listNotes, removeNote: vi.fn() });
+const api = (listNotes: Api['listNotes']): Api => ({
+  trickId: 'com.test',
+  listNotes,
+  removeNote: vi.fn(),
+});
 
 describe('App', () => {
   it('lists notes as text', async () => {
@@ -18,7 +22,11 @@ describe('App', () => {
 
   it('offers Try again when loading fails', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
-    render(App, { api: api(async () => { throw new Error('Request failed: 500'); }) });
+    render(App, {
+      api: api(async () => {
+        throw new Error('Request failed: 500');
+      }),
+    });
     expect(await screen.findByText("Couldn't load your notes")).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
   });

@@ -32,14 +32,20 @@ async function extractExamples(pageName) {
   const sections = await page.$$eval('main .gallery-section', (nodes) => {
     const tidy = (html) => {
       const lines = html.replace(/^\n+|\s+$/g, '').split('\n');
-      const indent = Math.min(...lines.filter((l) => l.trim()).map((l) => l.match(/^ */)[0].length));
+      const indent = Math.min(
+        ...lines.filter((l) => l.trim()).map((l) => l.match(/^ */)[0].length),
+      );
       return lines.map((l) => l.slice(indent)).join('\n');
     };
     return nodes.map((section) => {
       const title = section.querySelector('h2')?.textContent.trim() || section.id;
-      const intro = [...section.children].filter((el) => el.tagName === 'P' && !el.classList.contains('gallery-note'))
-        .map((el) => el.textContent.trim()).join(' ');
-      const notes = [...section.querySelectorAll(':scope > .gallery-note')].map((el) => el.textContent.trim());
+      const intro = [...section.children]
+        .filter((el) => el.tagName === 'P' && !el.classList.contains('gallery-note'))
+        .map((el) => el.textContent.trim())
+        .join(' ');
+      const notes = [...section.querySelectorAll(':scope > .gallery-note')].map((el) =>
+        el.textContent.trim(),
+      );
       const blocks = section.querySelectorAll(':scope > .gallery-example');
       let examples;
       if (blocks.length) {
@@ -49,7 +55,11 @@ async function extractExamples(pageName) {
           const note = clone.querySelector(':scope > small');
           label?.remove();
           note?.remove();
-          return { label: label?.textContent.trim() || title, note: note?.textContent.trim() || '', html: tidy(clone.innerHTML) };
+          return {
+            label: label?.textContent.trim() || title,
+            note: note?.textContent.trim() || '',
+            html: tidy(clone.innerHTML),
+          };
         });
       } else {
         const clone = section.cloneNode(true);
@@ -68,7 +78,9 @@ async function shoot(path, file, fullPage = true) {
     const page = await live.newPage();
     const sep = path.includes('?') ? '&' : '?';
     await page.goto(`${server.url}/${path}${sep}theme=${theme}`, { waitUntil: 'networkidle' });
-    await page.evaluate((t) => { document.documentElement.dataset.theme = t; }, theme);
+    await page.evaluate((t) => {
+      document.documentElement.dataset.theme = t;
+    }, theme);
     await page.evaluate(() => document.fonts.ready);
     await page.waitForTimeout(150);
     await page.screenshot({ path: join(SHOTS, `${file}-${theme}.png`), fullPage });
@@ -83,7 +95,9 @@ async function readTokens() {
   for (const theme of THEMES) {
     const page = await live.newPage();
     await page.goto(`${server.url}/gallery/tokens.html?theme=${theme}`);
-    await page.evaluate((t) => { document.documentElement.dataset.theme = t; }, theme);
+    await page.evaluate((t) => {
+      document.documentElement.dataset.theme = t;
+    }, theme);
     values[theme] = await page.evaluate((list) => {
       const style = getComputedStyle(document.documentElement);
       return Object.fromEntries(list.map((n) => [n, style.getPropertyValue(n).trim()]));
@@ -91,7 +105,8 @@ async function readTokens() {
     await page.close();
   }
   const comments = {};
-  for (const m of css.matchAll(/\/\*\s*([^*]+?)\s*\*\/\s*\n\s*(--pana-[a-z0-9-]+)/g)) comments[m[2]] = m[1].replace(/\s+/g, ' ');
+  for (const m of css.matchAll(/\/\*\s*([^*]+?)\s*\*\/\s*\n\s*(--pana-[a-z0-9-]+)/g))
+    comments[m[2]] = m[1].replace(/\s+/g, ' ');
   return names.map((name) => ({
     name,
     group: name.replace(/^--pana-/, '').split('-')[0],
@@ -107,9 +122,11 @@ let count = 0;
 for (const [id, meta] of Object.entries(INDEX.components)) {
   if (!pick(id)) continue;
   const related = Object.entries(INDEX.galleryReferences)
-    .filter(([, ref]) => ref.component === id).map(([key]) => key);
+    .filter(([, ref]) => ref.component === id)
+    .map(([key]) => key);
   const sections = await extractExamples(id);
-  for (const key of related) sections.push(...(await extractExamples(key)).map((s) => ({ ...s, page: key })));
+  for (const key of related)
+    sections.push(...(await extractExamples(key)).map((s) => ({ ...s, page: key })));
   catalog.components[id] = { id, ...meta, gallery: `gallery/${id}.html`, related, sections };
   await shoot(`gallery/${id}.html`, id);
   count++;
@@ -118,7 +135,11 @@ for (const [id, meta] of Object.entries(INDEX.components)) {
 
 for (const key of ['base', 'tokens']) {
   if (!pick(key)) continue;
-  catalog.foundations[key] = { id: key, ...INDEX.galleryReferences[key], sections: await extractExamples(key) };
+  catalog.foundations[key] = {
+    id: key,
+    ...INDEX.galleryReferences[key],
+    sections: await extractExamples(key),
+  };
   await shoot(`gallery/${key}.html`, key);
 }
 
@@ -135,4 +156,6 @@ if (!only.length) {
 
 await browser.close();
 await server.close();
-console.log(`\nDone: ${count} components, ${THEMES.length} themes each${only.length ? ' (filtered, catalog not written)' : ', data/catalog.json written'}.`);
+console.log(
+  `\nDone: ${count} components, ${THEMES.length} themes each${only.length ? ' (filtered, catalog not written)' : ', data/catalog.json written'}.`,
+);

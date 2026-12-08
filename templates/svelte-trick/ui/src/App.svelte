@@ -47,7 +47,11 @@
   {#if store.status === 'loading'}
     <div class="loading" aria-busy="true" aria-label="Loading your notes">
       {#each [0, 1, 2, 3] as i (i)}
-        <div class="pana-skeleton" aria-hidden="true" style="--pana-skeleton-height: 20px; --pana-skeleton-index: {i}"></div>
+        <div
+          class="pana-skeleton"
+          aria-hidden="true"
+          style="--pana-skeleton-height: 20px; --pana-skeleton-index: {i}"
+        ></div>
       {/each}
     </div>
   {:else if store.status === 'error'}
@@ -60,7 +64,9 @@
         <p class="pana-empty-state__description">Check your connection, then try again.</p>
       </div>
       <div class="pana-empty-state__actions">
-        <button type="button" class="pana-button pana-button--primary" onclick={store.retry}>Try again</button>
+        <button type="button" class="pana-button pana-button--primary" onclick={store.retry}>
+          Try again
+        </button>
       </div>
     </div>
   {:else if store.items.length === 0}
@@ -70,7 +76,9 @@
       </div>
       <div class="pana-empty-state__text">
         <h2 class="pana-empty-state__title">No notes yet</h2>
-        <p class="pana-empty-state__description">Ask Pana: "Note that the plumber comes on Friday."</p>
+        <p class="pana-empty-state__description">
+          Ask Pana: "Note that the plumber comes on Friday."
+        </p>
       </div>
     </div>
   {:else}
@@ -78,10 +86,18 @@
       <div class="pana-banner-frame" role="status">
         <div class="pana-banner pana-banner--warning">
           <div class="pana-banner__content">
-            <div class="pana-banner__description">Couldn't refresh your notes. These may be out of date.</div>
+            <div class="pana-banner__description">
+              Couldn't refresh your notes. These may be out of date.
+            </div>
           </div>
           <div class="pana-banner__end">
-            <button type="button" class="pana-button pana-button--secondary pana-button--sm" onclick={store.retry}>Try again</button>
+            <button
+              type="button"
+              class="pana-button pana-button--secondary pana-button--sm"
+              onclick={store.retry}
+            >
+              Try again
+            </button>
           </div>
         </div>
       </div>
@@ -125,15 +141,21 @@
   <form method="dialog" class="pana-dialog__form">
     <div class="pana-dialog__header">
       <div class="pana-dialog__titles">
-        <h2 class="pana-dialog__title" id="confirm-remove-title">Remove "{short(pending?.text ?? '')}"?</h2>
+        <h2 class="pana-dialog__title" id="confirm-remove-title">
+          Remove "{short(pending?.text ?? '')}"?
+        </h2>
       </div>
     </div>
-    <div class="pana-dialog__content"><span id="confirm-remove-text">Pana will no longer see it either.</span></div>
+    <div class="pana-dialog__content">
+      <span id="confirm-remove-text">Pana will no longer see it either.</span>
+    </div>
     <div class="pana-dialog__footer">
       <!-- AlertDialog puts autofocus on the least destructive button. -->
       <!-- svelte-ignore a11y_autofocus -->
       <button class="pana-button pana-button--secondary" value="cancel" autofocus>Cancel</button>
-      <button class="pana-button pana-button--destructive" value="confirm" data-pana-haptic="press">Remove</button>
+      <button class="pana-button pana-button--destructive" value="confirm" data-pana-haptic="press">
+        Remove
+      </button>
     </div>
   </form>
 </dialog>

@@ -1,5 +1,10 @@
 """Runs the handlers the way Pana does: a subprocess with TRICK_* variables."""
-import json, os, subprocess, sys, tempfile, unittest
+
+import json
+import os
+import subprocess
+import tempfile
+import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 RUN = os.path.join(ROOT, "scripts", "run.sh")

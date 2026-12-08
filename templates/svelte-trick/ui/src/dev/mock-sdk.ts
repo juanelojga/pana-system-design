@@ -40,7 +40,9 @@ const handlers: { query: Record<string, Handler>; event: Record<string, Handler>
     note_removed: (db, { id }) => {
       const before = db.items.length;
       db.items = db.items.filter((n) => n.id !== Number(id));
-      return db.items.length < before ? { ok: true } : { ok: false, error: 'That note no longer exists.' };
+      return db.items.length < before
+        ? { ok: true }
+        : { ok: false, error: 'That note no longer exists.' };
     },
   },
 };
@@ -65,8 +67,13 @@ export function Trick({ id }: { id: string }): TrickSdk {
   const sdk: TrickSdk = {
     id,
     query: (name: string, params: QueryParams = {}) =>
-      run('query', name, Object.fromEntries(Object.entries(params).map(([k, v]) => [k, String(v)]))) as never,
-    sendEvent: (name: string, payload: Record<string, unknown> = {}) => run('event', name, payload) as never,
+      run(
+        'query',
+        name,
+        Object.fromEntries(Object.entries(params).map(([k, v]) => [k, String(v)])),
+      ) as never,
+    sendEvent: (name: string, payload: Record<string, unknown> = {}) =>
+      run('event', name, payload) as never,
     notify: async (message: string) => console.info('[mock notify]', message),
   };
 

@@ -2,7 +2,11 @@ import { describe, expect, it, vi } from 'vitest';
 import { NotesStore } from './notes.svelte';
 import type { Api } from './api';
 
-const fakeApi = (listNotes: Api['listNotes']): Api => ({ trickId: 'com.test', listNotes, removeNote: vi.fn().mockResolvedValue({ ok: true }) });
+const fakeApi = (listNotes: Api['listNotes']): Api => ({
+  trickId: 'com.test',
+  listNotes,
+  removeNote: vi.fn().mockResolvedValue({ ok: true }),
+});
 
 describe('NotesStore', () => {
   it('loads, then shows items', async () => {
@@ -14,7 +18,11 @@ describe('NotesStore', () => {
   });
 
   it('shows an error when nothing could be loaded', async () => {
-    const store = new NotesStore(fakeApi(async () => { throw new Error('x'); }));
+    const store = new NotesStore(
+      fakeApi(async () => {
+        throw new Error('x');
+      }),
+    );
     vi.spyOn(console, 'error').mockImplementation(() => {});
     await store.refresh();
     expect(store.status).toBe('error');
@@ -22,7 +30,12 @@ describe('NotesStore', () => {
 
   it('keeps the data and marks it stale when a refresh fails', async () => {
     let fail = false;
-    const store = new NotesStore(fakeApi(async () => { if (fail) throw new Error('x'); return [{ id: 1, text: 'a' }]; }));
+    const store = new NotesStore(
+      fakeApi(async () => {
+        if (fail) throw new Error('x');
+        return [{ id: 1, text: 'a' }];
+      }),
+    );
     vi.spyOn(console, 'error').mockImplementation(() => {});
     await store.refresh();
     fail = true;
@@ -48,7 +61,12 @@ describe('NotesStore', () => {
     const store = new NotesStore(fakeApi(listNotes));
     const stop = store.watch();
     const send = (trick_id: string) =>
-      window.dispatchEvent(new MessageEvent('message', { data: { type: 'mano-trick-data-changed', trick_id }, source: window }));
+      window.dispatchEvent(
+        new MessageEvent('message', {
+          data: { type: 'mano-trick-data-changed', trick_id },
+          source: window,
+        }),
+      );
     send('com.other');
     send('com.test');
     await vi.waitFor(() => expect(listNotes).toHaveBeenCalledTimes(1));

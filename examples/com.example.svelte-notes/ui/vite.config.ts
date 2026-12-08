@@ -10,7 +10,18 @@ export default defineConfig({
     // The design system components this GUI uses. What they require is added for you,
     // and only these are copied into gui/design/. Ids: docs/README.md.
     panaTrick({
-      components: ['button', 'iconbutton', 'icon', 'list', 'emptystate', 'skeleton', 'banner', 'alertdialog', 'toast', 'tooltip'],
+      components: [
+        'button',
+        'iconbutton',
+        'icon',
+        'list',
+        'emptystate',
+        'skeleton',
+        'banner',
+        'alertdialog',
+        'toast',
+        'tooltip',
+      ],
     }),
   ],
   resolve: process.env.VITEST ? { conditions: ['browser'] } : undefined,

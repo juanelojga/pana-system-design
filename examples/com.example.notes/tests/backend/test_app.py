@@ -1,5 +1,12 @@
 """Unit tests: call handler functions in-process, against a temp data folder."""
-import importlib.util, io, json, os, subprocess, tempfile, unittest
+
+import importlib.util
+import io
+import json
+import os
+import subprocess
+import tempfile
+import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
 from unittest import mock
@@ -23,9 +30,11 @@ class AppTest(unittest.TestCase):
     def run_handler(self, name, **env):
         """Run main() as the server would and return the parsed stdout."""
         out = io.StringIO()
-        with mock.patch.dict(os.environ, env), \
-             mock.patch.object(app.sys, "argv", ["app.py", name]), \
-             redirect_stdout(out):
+        with (
+            mock.patch.dict(os.environ, env),
+            mock.patch.object(app.sys, "argv", ["app.py", name]),
+            redirect_stdout(out),
+        ):
             app.main()
         return json.loads(out.getvalue())  # fails unless stdout is one JSON document
 

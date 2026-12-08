@@ -4,7 +4,11 @@ Input arrives in environment variables (TRICK_PAYLOAD_<KEY> is JSON-encoded,
 TRICK_PARAM_<KEY> is a string); the result is one JSON object on stdout.
 Try it: TRICK_APP_SUPPORT=/tmp/t TRICK_PAYLOAD_TEXT='"hi"' python3 backend/app.py note_added
 """
-import json, os, sqlite3, sys
+
+import json
+import os
+import sqlite3
+import sys
 
 HANDLERS = {}
 
@@ -13,6 +17,7 @@ def handler(name):
     def register(fn):
         HANDLERS[name] = fn
         return fn
+
     return register
 
 

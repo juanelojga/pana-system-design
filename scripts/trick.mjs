@@ -9,7 +9,16 @@
 //
 // <trick folder> is a path (examples/com.example.svelte-notes) or an id at the repo root.
 import { spawn, spawnSync } from 'node:child_process';
-import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { extname, join, normalize, relative, resolve } from 'node:path';
@@ -33,7 +42,8 @@ function die(msg) {
 function trickDir(arg) {
   if (!arg) die(`Usage: npm run trick:${cmd} -- <trick folder>`);
   for (const dir of [resolve(process.cwd(), arg), resolve(ROOT, arg)]) {
-    if (existsSync(join(dir, 'manifest.json')) && existsSync(join(dir, 'ui', 'vite.config.ts'))) return dir;
+    if (existsSync(join(dir, 'manifest.json')) && existsSync(join(dir, 'ui', 'vite.config.ts')))
+      return dir;
   }
   die(`${arg}: not a Svelte trick folder (needs manifest.json and ui/vite.config.ts)`);
 }
@@ -43,11 +53,20 @@ function run(bin, argv, opts = {}) {
   if (r.status !== 0) process.exit(r.status ?? 1);
 }
 
-const viteOpts = (dir) => ({ root: join(dir, 'ui'), configFile: join(dir, 'ui', 'vite.config.ts') });
+const viteOpts = (dir) => ({
+  root: join(dir, 'ui'),
+  configFile: join(dir, 'ui', 'vite.config.ts'),
+});
 
 async function build(dir) {
   console.log(`Type-checking ${relative(ROOT, dir)}/ui`);
-  run(join(BIN, 'svelte-check'), ['--workspace', join(dir, 'ui'), '--tsconfig', join(dir, 'ui', 'tsconfig.json'), '--fail-on-warnings']);
+  run(join(BIN, 'svelte-check'), [
+    '--workspace',
+    join(dir, 'ui'),
+    '--tsconfig',
+    join(dir, 'ui', 'tsconfig.json'),
+    '--fail-on-warnings',
+  ]);
   const { build: viteBuild } = await import('vite');
   await viteBuild({ ...viteOpts(dir), logLevel: 'info' });
   console.log(`Built ${relative(ROOT, join(dir, 'gui'))}/. Commit it: Pana serves gui/ as is.`);
@@ -72,14 +91,21 @@ function lint(dir) {
 const commands = {
   async new() {
     const [id, name = id?.split('.').pop()] = args;
-    if (!id || !/^[a-z0-9]+(\.[a-z0-9-]+)+$/.test(id)) die('Usage: npm run new-trick -- com.you.mytrick "My trick" [--dir .]');
+    if (!id || !/^[a-z0-9]+(\.[a-z0-9-]+)+$/.test(id))
+      die('Usage: npm run new-trick -- com.you.mytrick "My trick" [--dir .]');
     const dest = resolve(ROOT, flags.dir || '.', id);
     if (existsSync(dest)) die(`${relative(ROOT, dest)} already exists`);
     cpSync(TEMPLATE, dest, {
       recursive: true,
-      filter: (src) => !/[/\\](gui|node_modules|__pycache__)([/\\]|$)/.test(relative(TEMPLATE, src).replace(/^/, '/')),
+      filter: (src) =>
+        !/[/\\](gui|node_modules|__pycache__)([/\\]|$)/.test(
+          relative(TEMPLATE, src).replace(/^/, '/'),
+        ),
     });
-    const walk = (d) => readdirSync(d).flatMap((f) => (statSync(join(d, f)).isDirectory() ? walk(join(d, f)) : [join(d, f)]));
+    const walk = (d) =>
+      readdirSync(d).flatMap((f) =>
+        statSync(join(d, f)).isDirectory() ? walk(join(d, f)) : [join(d, f)],
+      );
     for (const file of walk(dest)) {
       const text = readFileSync(file, 'utf8');
       if (text.includes('__ID__') || text.includes('__NAME__')) {
@@ -89,17 +115,26 @@ const commands = {
     }
     console.log(`Created ${relative(ROOT, dest)}/`);
     await build(dest);
-    console.log(`\nNext:\n  npm run trick:dev -- ${relative(ROOT, dest)}\n  npm run trick:test -- ${relative(ROOT, dest)}`);
-    console.log(`Backstage installs trick folders at the root of the repo it watches (docs/getting-started.md §6).`);
+    console.log(
+      `\nNext:\n  npm run trick:dev -- ${relative(ROOT, dest)}\n  npm run trick:test -- ${relative(ROOT, dest)}`,
+    );
+    console.log(
+      `Backstage installs trick folders at the root of the repo it watches (docs/getting-started.md §6).`,
+    );
   },
 
   async dev() {
     const dir = trickDir(args[0]);
     const { createServer: viteServer } = await import('vite');
-    const server = await viteServer({ ...viteOpts(dir), server: { port: Number(flags.port) || 5173, host: '127.0.0.1' } });
+    const server = await viteServer({
+      ...viteOpts(dir),
+      server: { port: Number(flags.port) || 5173, host: '127.0.0.1' },
+    });
     await server.listen();
     server.printUrls();
-    console.log('Mock SDK: localStorage.mockMode = empty | error | slow, mock.add("text") in the console.');
+    console.log(
+      'Mock SDK: localStorage.mockMode = empty | error | slow, mock.add("text") in the console.',
+    );
   },
 
   async build() {
@@ -117,8 +152,12 @@ const commands = {
     lint(dir);
     await build(dir);
     const gui = relative(ROOT, join(dir, 'gui'));
-    const r = spawnSync('git', ['status', '--porcelain', '--', gui], { cwd: ROOT, encoding: 'utf8' });
-    if (r.stdout.trim()) die(`${gui}/ is out of date with ui/. Commit the rebuilt files:\n${r.stdout}`);
+    const r = spawnSync('git', ['status', '--porcelain', '--', gui], {
+      cwd: ROOT,
+      encoding: 'utf8',
+    });
+    if (r.stdout.trim())
+      die(`${gui}/ is out of date with ui/. Commit the rebuilt files:\n${r.stdout}`);
     console.log(`${gui}/ matches ui/.`);
   },
 
@@ -130,14 +169,24 @@ const commands = {
     if (!existsSync(join(gui, 'index.html'))) die('No gui/index.html: run trick:build first');
     const data = join(tmpdir(), `pana-preview-${id}`);
     mkdirSync(data, { recursive: true });
-    const env = { ...process.env, TRICK_ID: id, TRICK_APP_SUPPORT: data, TRICK_CALLER_ROLE: 'owner' };
-    if (existsSync(join(dir, 'install.sh'))) run('bash', [join(dir, 'install.sh')], { cwd: dir, env });
+    const env = {
+      ...process.env,
+      TRICK_ID: id,
+      TRICK_APP_SUPPORT: data,
+      TRICK_CALLER_ROLE: 'owner',
+    };
+    if (existsSync(join(dir, 'install.sh')))
+      run('bash', [join(dir, 'install.sh')], { cwd: dir, env });
     const port = Number(flags.port) || 8766;
     const origin = `http://127.0.0.1:${port}`;
 
     const handlerRun = (handler, extra) =>
       new Promise((ok) => {
-        const child = spawn('bash', [join(dir, handler)], { cwd: dir, env: { ...env, ...extra }, timeout: 30_000 });
+        const child = spawn('bash', [join(dir, handler)], {
+          cwd: dir,
+          env: { ...env, ...extra },
+          timeout: 30_000,
+        });
         let out = '';
         let err = '';
         child.stdout.on('data', (d) => (out += d));
@@ -152,14 +201,25 @@ const commands = {
         });
       });
 
-    const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.json': 'application/json', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.png': 'image/png', '.webp': 'image/webp' };
-    const json = (res, status, body) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
+    const TYPES = {
+      '.html': 'text/html; charset=utf-8',
+      '.css': 'text/css',
+      '.js': 'text/javascript',
+      '.json': 'application/json',
+      '.svg': 'image/svg+xml',
+      '.woff2': 'font/woff2',
+      '.png': 'image/png',
+      '.webp': 'image/webp',
+    };
+    const json = (res, status, body) =>
+      res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
     const prefix = `/tricks/${id}/`;
 
     createServer(async (req, res) => {
       const url = new URL(req.url, origin);
-      if (url.pathname === '/' ) return res.writeHead(302, { location: prefix }).end();
-      if (url.pathname === '/sdk/trick.v3.js') return res.writeHead(200, { 'content-type': 'text/javascript' }).end(PREVIEW_SDK);
+      if (url.pathname === '/') return res.writeHead(302, { location: prefix }).end();
+      if (url.pathname === '/sdk/trick.v3.js')
+        return res.writeHead(200, { 'content-type': 'text/javascript' }).end(PREVIEW_SDK);
       if (!url.pathname.startsWith(prefix)) return res.writeHead(404).end('not found');
       const sub = url.pathname.slice(prefix.length);
 
@@ -167,7 +227,10 @@ const commands = {
       if (api) {
         const [, kind, name] = api;
         const def = manifest[kind]?.[name];
-        if (!def) return json(res, 404, { error: `unknown ${kind === 'queries' ? 'query' : 'event'} ${name}` });
+        if (!def)
+          return json(res, 404, {
+            error: `unknown ${kind === 'queries' ? 'query' : 'event'} ${name}`,
+          });
         const extra = {};
         if (kind === 'queries') {
           extra.TRICK_QUERY = name;
@@ -177,11 +240,16 @@ const commands = {
           let body = '';
           for await (const chunk of req) body += chunk;
           let payload;
-          try { payload = JSON.parse(body || '{}'); } catch { return json(res, 400, { error: 'bad JSON' }); }
+          try {
+            payload = JSON.parse(body || '{}');
+          } catch {
+            return json(res, 400, { error: 'bad JSON' });
+          }
           const missing = Object.keys(def.schema || {}).filter((k) => !(k in payload));
           if (missing.length) return json(res, 400, { error: `missing ${missing.join(', ')}` });
           extra.TRICK_EVENT = name;
-          for (const [k, v] of Object.entries(payload)) extra[`TRICK_PAYLOAD_${k.toUpperCase()}`] = JSON.stringify(v);
+          for (const [k, v] of Object.entries(payload))
+            extra[`TRICK_PAYLOAD_${k.toUpperCase()}`] = JSON.stringify(v);
         }
         const [status, out] = await handlerRun(def.handler, extra);
         console.log(`${kind === 'queries' ? 'query' : 'event'} ${name} → ${status}`);
@@ -194,12 +262,20 @@ const commands = {
       if (!existsSync(file)) return res.writeHead(404).end('not found');
       let body = readFileSync(file);
       // Like Pana: {{CP_BASE_URL}} is substituted in .html files only.
-      if (extname(file) === '.html') body = body.toString('utf8').replaceAll('{{CP_BASE_URL}}', `http://${req.headers.host}`);
-      res.writeHead(200, { 'content-type': TYPES[extname(file)] || 'application/octet-stream', 'cache-control': 'no-cache' }).end(body);
+      if (extname(file) === '.html')
+        body = body.toString('utf8').replaceAll('{{CP_BASE_URL}}', `http://${req.headers.host}`);
+      res
+        .writeHead(200, {
+          'content-type': TYPES[extname(file)] || 'application/octet-stream',
+          'cache-control': 'no-cache',
+        })
+        .end(body);
     }).listen(port, '127.0.0.1', () => {
       console.log(`Preview of the built gui/: ${origin}${prefix}?theme=light`);
       console.log(`Handlers run for real, with data in ${data}`);
-      console.log(`Add a note like the agent would: curl -X POST -d '{"text":"hi"}' ${origin}${prefix}_api/events/note_added`);
+      console.log(
+        `Add a note like the agent would: curl -X POST -d '{"text":"hi"}' ${origin}${prefix}_api/events/note_added`,
+      );
     });
   },
 };

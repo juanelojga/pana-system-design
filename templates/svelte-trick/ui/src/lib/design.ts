@@ -13,7 +13,10 @@ export function toast(message: string, options: Omit<PanaToastOptions, 'message'
   console.info('[toast]', message);
 }
 
-type Attachable = { attach?: (el: Element, ...args: never[]) => void; bind?: (el: Element) => void };
+type Attachable = {
+  attach?: (el: Element, ...args: never[]) => void;
+  bind?: (el: Element) => void;
+};
 
 /**
  * Svelte action for components whose script binds to an element (Tooltip, Tabs,
@@ -25,9 +28,16 @@ type Attachable = { attach?: (el: Element, ...args: never[]) => void; bind?: (el
  *
  * Components that listen on `document` (Dialog, AlertDialog, Banner, Toast) need nothing.
  */
-export function pana(node: HTMLElement, [name, ...args]: [keyof Window & `Pana${string}`, ...unknown[]]) {
+export function pana(
+  node: HTMLElement,
+  [name, ...args]: [keyof Window & `Pana${string}`, ...unknown[]],
+) {
   const api = window[name] as Attachable | undefined;
   const fn = api?.attach ?? api?.bind;
-  if (typeof fn === 'function') (fn as (el: Element, ...a: unknown[]) => void).call(api, node, ...args);
-  else if (api === undefined) console.warn(`[pana] ${name} is not loaded: add its component to panaTrick() in vite.config.ts`);
+  if (typeof fn === 'function')
+    (fn as (el: Element, ...a: unknown[]) => void).call(api, node, ...args);
+  else if (api === undefined)
+    console.warn(
+      `[pana] ${name} is not loaded: add its component to panaTrick() in vite.config.ts`,
+    );
 }

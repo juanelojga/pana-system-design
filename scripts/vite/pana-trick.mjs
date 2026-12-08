@@ -22,8 +22,12 @@ const BASE_JS = ['js/pana-base.js', 'js/pana-icons.js'];
 const MARKER = '<!-- pana:design -->';
 const DEV_ENTRY = /\s*<script type="module" src="\/src\/main\.ts"><\/script>/;
 const TYPES = {
-  '.css': 'text/css', '.js': 'text/javascript', '.woff2': 'font/woff2',
-  '.svg': 'image/svg+xml', '.json': 'application/json', '.html': 'text/html; charset=utf-8',
+  '.css': 'text/css',
+  '.js': 'text/javascript',
+  '.woff2': 'font/woff2',
+  '.svg': 'image/svg+xml',
+  '.json': 'application/json',
+  '.html': 'text/html; charset=utf-8',
 };
 
 /** Component ids plus everything they require, in dependency order. */
@@ -31,7 +35,10 @@ export function resolveComponents(ids) {
   const out = [];
   const visit = (id, from) => {
     const c = INDEX.components[id];
-    if (!c) throw new Error(`[pana-trick] unknown design component "${id}"${from ? ` (required by ${from})` : ''}. See docs/README.md.`);
+    if (!c)
+      throw new Error(
+        `[pana-trick] unknown design component "${id}"${from ? ` (required by ${from})` : ''}. See docs/README.md.`,
+      );
     if (out.includes(id)) return;
     c.requires.forEach((r) => visit(r, id));
     out.push(id);
@@ -88,7 +95,9 @@ export function panaTrick({ components = [] } = {}) {
               entryFileNames: 'app.js',
               chunkFileNames: 'chunks/[name]-[hash].js',
               assetFileNames: (info) =>
-                (info.names || []).some((n) => n.endsWith('.css')) ? 'app.css' : 'assets/[name]-[hash][extname]',
+                (info.names || []).some((n) => n.endsWith('.css'))
+                  ? 'app.css'
+                  : 'assets/[name]-[hash][extname]',
             },
           },
         },
@@ -108,7 +117,8 @@ export function panaTrick({ components = [] } = {}) {
       server.middlewares.use('/design', (req, res, next) => {
         const path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
         const file = join(DESIGN, path);
-        if (!file.startsWith(DESIGN) || !existsSync(file) || !statSync(file).isFile()) return next();
+        if (!file.startsWith(DESIGN) || !existsSync(file) || !statSync(file).isFile())
+          return next();
         res.setHeader('content-type', TYPES[extname(file)] || 'application/octet-stream');
         res.end(readFileSync(file));
       });
@@ -118,7 +128,8 @@ export function panaTrick({ components = [] } = {}) {
     transformIndexHtml: {
       order: 'pre',
       handler(html) {
-        if (!html.includes(MARKER)) throw new Error(`[pana-trick] ui/index.html needs a ${MARKER} line in <head>`);
+        if (!html.includes(MARKER))
+          throw new Error(`[pana-trick] ui/index.html needs a ${MARKER} line in <head>`);
         return html.replace(MARKER, [...tags.css, ...tags.js].join('\n  '));
       },
     },
@@ -126,14 +137,28 @@ export function panaTrick({ components = [] } = {}) {
     // Build: write gui/index.html with app.css and the inline SDK bootstrap.
     generateBundle(_, bundle) {
       let html = readFileSync(join(root, 'index.html'), 'utf8');
-      if (!html.includes(MARKER)) throw new Error(`[pana-trick] ui/index.html needs a ${MARKER} line in <head>`);
-      if (!DEV_ENTRY.test(html)) throw new Error('[pana-trick] ui/index.html must load <script type="module" src="/src/main.ts"></script>');
+      if (!html.includes(MARKER))
+        throw new Error(`[pana-trick] ui/index.html needs a ${MARKER} line in <head>`);
+      if (!DEV_ENTRY.test(html))
+        throw new Error(
+          '[pana-trick] ui/index.html must load <script type="module" src="/src/main.ts"></script>',
+        );
       const hasCss = Object.keys(bundle).includes('app.css');
       html = html
-        .replace(MARKER, [...tags.css, ...(hasCss ? ['<link rel="stylesheet" href="app.css">'] : []), ...tags.js].join('\n  '))
+        .replace(
+          MARKER,
+          [
+            ...tags.css,
+            ...(hasCss ? ['<link rel="stylesheet" href="app.css">'] : []),
+            ...tags.js,
+          ].join('\n  '),
+        )
         .replace(DEV_ENTRY, '')
         .replace('</body>', `  ${SDK_BOOTSTRAP}\n</body>`)
-        .replace(/^(<!doctype html>)/i, '$1\n<!-- Built from ../ui/ by `npm run trick:build`. Do not edit: change ui/ and rebuild. -->');
+        .replace(
+          /^(<!doctype html>)/i,
+          '$1\n<!-- Built from ../ui/ by `npm run trick:build`. Do not edit: change ui/ and rebuild. -->',
+        );
       this.emitFile({ type: 'asset', fileName: 'index.html', source: html });
     },
 
@@ -141,15 +166,23 @@ export function panaTrick({ components = [] } = {}) {
     closeBundle() {
       if (!outDir || !existsSync(join(outDir, 'index.html'))) return;
       const dest = join(outDir, 'design');
-      for (const dir of ['css', 'fonts', 'js']) cpSync(join(DESIGN, dir), join(dest, dir), { recursive: true });
-      for (const f of ['VERSION', 'README.md']) if (existsSync(join(DESIGN, f))) cpSync(join(DESIGN, f), join(dest, f));
-      for (const id of used) cpSync(join(DESIGN, 'components', id), join(dest, 'components', id), { recursive: true });
+      for (const dir of ['css', 'fonts', 'js'])
+        cpSync(join(DESIGN, dir), join(dest, dir), { recursive: true });
+      for (const f of ['VERSION', 'README.md'])
+        if (existsSync(join(DESIGN, f))) cpSync(join(DESIGN, f), join(dest, f));
+      for (const id of used)
+        cpSync(join(DESIGN, 'components', id), join(dest, 'components', id), { recursive: true });
 
       const html = readFileSync(join(outDir, 'index.html'), 'utf8');
-      if (!html.includes("from '{{CP_BASE_URL}}/sdk/trick.v3.js'")) throw new Error('[pana-trick] gui/index.html lost the SDK import');
+      if (!html.includes("from '{{CP_BASE_URL}}/sdk/trick.v3.js'"))
+        throw new Error('[pana-trick] gui/index.html lost the SDK import');
       const app = readFileSync(join(outDir, 'app.js'), 'utf8');
-      if (app.includes('{{')) throw new Error('[pana-trick] gui/app.js contains "{{": placeholders are only substituted in .html');
-      if (!/export\s*\{[^}]*\bstart\b/.test(app)) throw new Error('[pana-trick] gui/app.js must export start(trick)');
+      if (app.includes('{{'))
+        throw new Error(
+          '[pana-trick] gui/app.js contains "{{": placeholders are only substituted in .html',
+        );
+      if (!/export\s*\{[^}]*\bstart\b/.test(app))
+        throw new Error('[pana-trick] gui/app.js must export start(trick)');
     },
   };
 }
