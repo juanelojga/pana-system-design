@@ -11,7 +11,11 @@ This repo also documents the **Pana Design System**, vendored as the `vendor/pan
 
 ## Building a trick
 
-Follow [docs/build-a-trick.md](docs/build-a-trick.md); the `build-trick` skill walks you through it. The core loop:
+All trick work goes through one flow, and the `build-trick` skill is its entry point:
+
+`/grill-with-docs` (always first) → one session: `/implement` · several sessions: `/to-spec` → `/to-tickets` → `/implement #<ticket>` per ticket → `/pr` → `/retro`
+
+`implement` drives `tdd` and closes with `trick-review`. The steps themselves are in [docs/build-a-trick.md](docs/build-a-trick.md). The core loop:
 
 ```bash
 npm run new-trick -- com.you.todo "Todo" --description "..."        # scaffold at the repo root
@@ -38,6 +42,16 @@ npm run trick:verify -- com.you.todo    # before every commit
 - **Branches.** Open every PR against `release/next`. `main` changes only through a release PR from `release/next`. Backstage installs `main` on Production, `release/next` on Development and any other branch on Preview.
 - **PRs never touch a trick's `version`.** `.github/workflows/bump.yml` bumps the patch version of every trick a merge into `release/next` or `main` changed, then merges `main` back into `release/next`.
 - **Missing platform facts.** When the docs don't cover something about Pana (the SDK, Backstage, the host, the validator), use the `ask-pana` skill. Never guess.
+
+## Agent skills
+
+### Issue tracker
+
+Specs and tickets are GitHub issues on this repo, labelled `trick-spec` and `ready-for-agent`. See `docs/agents/issue-tracker.md`.
+
+### Domain docs
+
+Single-context: `GLOSSARY.md` at the root and ADRs in `docs/adr/`. See `docs/agents/domain.md`.
 
 ## Checks
 

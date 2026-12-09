@@ -23,6 +23,21 @@ A **trick** is an app inside Pana: a folder with a `manifest.json`, a `SKILL.md`
 | `SKILL.md` | one line telling Pana what it does and when to use it |
 | `tests/backend/test_handlers.py` | a test that runs it the way Pana does |
 
+## The flow
+
+Every trick, and every change to one, follows the same flow. It is adapted from [Matt Pocock's skills](https://github.com/mattpocock/skills) and lives in `.claude/skills/`. Type the commands in Claude Code, or just ask for a trick and the `build-trick` skill runs the flow.
+
+| Step | Command | What comes out |
+| --- | --- | --- |
+| 1. Agree the design | `/grill-with-docs` (always first) | Answers for the checklist in §2, plus new terms in `GLOSSARY.md` and ADRs in `docs/adr/` |
+| 2. Write it down (several sessions only) | `/to-spec` | A `trick-spec` GitHub issue |
+| 3. Slice it (several sessions only) | `/to-tickets` | Sub-issues: scaffold, one per handler, preview, with blocking links |
+| 4. Build | `/implement` or `/implement #<ticket>` | Test-first code on a feature branch, checked by `trick:verify`, reviewed by `trick-review` |
+| 5. Ship | `/pr` | A PR into `release/next` with a screenshot and a merge-danger call |
+| 6. Improve the tools | `/retro` | New `trick:check` rules, docs or glossary terms |
+
+A small trick (about three handlers and one screen) skips steps 2 and 3. For a bigger one, keep steps 1–3 in one session, then run each ticket in a fresh one. The sections below are what step 4 does.
+
 ## 0. Prerequisites (once)
 
 ```bash
