@@ -50,6 +50,6 @@ Keep the grill, the spec and the tickets in one unbroken context window, so they
 
 ## Rules
 
-- Never hand-edit handler names across files: use `trick:add`, then `trick:check`.
+- Never hand-edit handler names across files: use `trick:add` or `trick:remove`, then `trick:check`.
 - Never skip `--strict`: a leftover `TODO(trick:add)` means something unfinished would ship.
 - When a platform fact is missing (the SDK, Backstage, validator limits), use the `ask-pana` skill. Never invent one.

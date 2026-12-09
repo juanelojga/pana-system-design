@@ -22,6 +22,7 @@ npm run new-trick -- com.you.todo "Todo" --description "..."        # scaffold a
 npm run trick:add -- com.you.todo event todo_added --field text:string
 npm run trick:add -- com.you.todo query list_todos
 npm run trick:add -- com.you.todo component checkbox list
+npm run trick:remove -- com.you.todo event note_added   # the inverse; lists what to remove by hand
 npm run trick:check -- com.you.todo     # lists every TODO(trick:add) and any drift
 npm run trick:test -- com.you.todo
 npm run trick:verify -- com.you.todo    # before every commit
@@ -29,7 +30,7 @@ npm run trick:verify -- com.you.todo    # before every commit
 
 ## Rules
 
-- **`manifest.json` is the source of truth for handlers.** Add events and queries with `npm run trick:add`, never by hand. Each handler appears in six files: manifest, `backend/app.py`, `ui/src/lib/api.ts`, `ui/src/dev/mock-sdk.ts`, `SKILL.md` and `tests/backend/test_handlers.py`.
+- **`manifest.json` is the source of truth for handlers.** Add events and queries with `npm run trick:add` and remove them with `npm run trick:remove`, never by hand. Each handler appears in six files: manifest, `backend/app.py`, `ui/src/lib/api.ts`, `ui/src/dev/mock-sdk.ts`, `SKILL.md` and `tests/backend/test_handlers.py`.
 - **Keep the `pana:<marker>` comments.** `trick:add` inserts code above them.
 - **Never edit `gui/`, including `gui/design/`.** It is build output: edit `ui/`, run `npm run trick:build`, and commit `ui/` and `gui/` together. Backstage runs no build.
 - **Never edit `backend/pana_trick.py` inside a trick.** Edit the template's copy, then run `npm run trick:sync-py`.

@@ -23,7 +23,13 @@ npm run new-trick -- <id> "<Name>" --description "<one line: what it does for th
    ```bash
    npm run trick:add -- <id> component <id> [<id> ...]
    ```
-3. Remove the notes sample (`note_added`, `note_removed`, `list_notes`) from all six files, along with `ui/src/lib/notes.svelte.ts`, its test and the notes markup in `App.svelte`.
+3. Remove the notes sample from the six files:
+   ```bash
+   npm run trick:remove -- <id> event note_added
+   npm run trick:remove -- <id> event note_removed
+   npm run trick:remove -- <id> query list_notes
+   ```
+   Then remove by hand everything each run lists under **Remove by hand**: `ui/src/lib/notes.svelte.ts` and its test, the notes markup in `App.svelte`, `api.test.ts`, `tests/backend/test_app.py`, and any import Ruff reports as unused.
 4. Point `overview` at the new table.
 5. Run `npm run trick:check -- <id>` until the only messages left are `TODO(trick:add)` warnings.
 

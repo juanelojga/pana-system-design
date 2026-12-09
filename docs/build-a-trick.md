@@ -104,7 +104,15 @@ Each run writes a stub in all six files. Every place you still have to fill in i
 npm run trick:check -- com.you.todo
 ```
 
-**Remove the sample.** Once your handlers exist, delete the notes handlers from the same six files: `note_added`, `note_removed` and `list_notes`. Also delete the sample screen (`ui/src/lib/notes.svelte.ts`, its test and the notes markup in `App.svelte`), and point `overview` at your own table. `trick:check` tells you which file still mentions a handler the manifest no longer has, or the other way round.
+**Remove the sample.** Once your handlers exist, remove the notes handlers from the six files. `trick:remove` is the inverse of `trick:add`:
+
+```bash
+npm run trick:remove -- com.you.todo event note_added
+npm run trick:remove -- com.you.todo event note_removed
+npm run trick:remove -- com.you.todo query list_notes
+```
+
+Each run removes the handler from `manifest.json`, its function from `backend/app.py`, its `api.ts` method (and the `XxxReply` type `trick:add` wrote, once nothing uses it), its mock, its `SKILL.md` line, and the tests in `test_handlers.py` that run no other handler still in the manifest. It never touches code it cannot remove safely. It lists those lines under **Remove by hand**, with any import Ruff now finds unused. For the sample, that list covers the sample screen (`ui/src/lib/notes.svelte.ts`, its test and the notes markup in `App.svelte`), `api.test.ts`, `tests/backend/test_app.py`, `mock.add` in the mock, and the tests that also check `overview` or `uninstall.sh`. Delete or rewrite those yourself, then point `overview` at your own table. `trick:check` tells you which file still mentions a handler the manifest no longer has, or the other way round.
 
 ## 4. Write the backend
 
@@ -216,7 +224,7 @@ Before you commit, the strict check must pass. It fails on any `TODO(trick:add)`
 
 ```bash
 npm run format
-npm run trick:verify -- com.you.todo     # trick:check --strict, lint, rebuild, gui/ must match git
+npm run trick:verify -- com.you.todo     # trick:check --strict, lint, rebuild, gui/ must match ui/
 ```
 
 ## 10. Release
@@ -254,6 +262,7 @@ More: [testing §15](testing.md#15-common-mistakes) and the [pre-install checkli
 | `npm run new-trick -- <id> "<Name>" [--description "..."] [--dir .]` | Scaffold from the template, then build. |
 | `npm run trick:add -- <f> event\|query <name> [--field k:type]… [--returns object\|array] [--no-gui]` | Add a handler to all six files. |
 | `npm run trick:add -- <f> component <id>…` | Add design components to `ui/vite.config.ts`. |
+| `npm run trick:remove -- <f> event\|query <name>` | Remove a handler from all six files, the inverse of `trick:add`; lists the uses to remove by hand. |
 | `npm run trick:check -- <f> [--strict] [--base <ref>]` | Manifest validation, handler names in sync, leftovers; warns when the branch changed `version`. |
 | `npm run trick:dev -- <f>` | The GUI on the mock SDK, with hot reload. |
 | `npm run trick:test -- <f>` | vitest, then `tests/run.sh`. |
@@ -261,6 +270,6 @@ More: [testing §15](testing.md#15-common-mistakes) and the [pre-install checkli
 | `npm run trick:preview -- <f>` | The built `gui/` and the real handlers, served under `/tricks/<id>/`. |
 | `npm run trick:bump -- <f> [patch\|minor\|major]` | Bump `version` in `manifest.json`. Merges bump patch for you. |
 | `npm run trick:bump -- --changed-since <ref>` | Bump every trick that changed since `<ref>`, as `bump.yml` does. |
-| `npm run trick:verify -- <f>` | `check --strict`, lint, rebuild, and fail if `gui/` differs from git. |
+| `npm run trick:verify -- <f>` | `check --strict`, lint, rebuild, and fail if `gui/` was stale; warns while `gui/` is uncommitted. |
 
 `<f>` is the trick folder: a path, or an id at the repo root.
