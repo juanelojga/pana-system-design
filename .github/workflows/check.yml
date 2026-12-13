@@ -29,6 +29,7 @@ jobs:
       - name: Template (scaffold, add and remove handlers, check, test, build, bump)
         run: |
           npm run new-trick -- com.ci.template "CI template"
+          git diff --exit-code -- .claude/launch.json
           npm run trick:add -- com.ci.template event item_added --field text:string --field done:boolean
           npm run trick:add -- com.ci.template query list_items --field limit:integer
           npm run trick:add -- com.ci.template component checkbox

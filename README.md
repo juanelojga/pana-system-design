@@ -27,7 +27,13 @@ npm run trick:preview -- com.you.todo   # the built gui/ with the real handlers
 npm run trick:verify -- com.you.todo    # before every commit
 ```
 
-The full path, with every command and what each step is for: **[Build a trick, start to finish](docs/build-a-trick.md)**. In Claude Code, the `build-trick` skill runs it for you.
+Follow [Build a trick, start to finish](docs/build-a-trick.md) for the full workflow and commands.
+
+## Working with coding assistants
+
+Start with [AGENTS.md](AGENTS.md) for repository rules and the [build-trick skill](.agents/skills/build-trick/SKILL.md) for trick changes. The shared skills live in [`.agents/skills/`](.agents/skills/) and are discoverable by Codex. In assistants without skill discovery, point to the relevant `SKILL.md` directly.
+
+Claude Code imports the same instructions through [CLAUDE.md](CLAUDE.md) and discovers the skills through directory symlinks in `.claude/skills/`. When adding a skill, put its files in `.agents/skills/<name>/` and add a symlink at `.claude/skills/<name>` targeting `../../.agents/skills/<name>`.
 
 ## What's here
 

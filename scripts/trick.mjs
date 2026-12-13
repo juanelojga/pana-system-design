@@ -1,6 +1,6 @@
 // Tricks with a Svelte + Vite + TypeScript GUI (docs/svelte.md).
 //
-//   npm run new-trick -- com.you.mytrick "My trick" [--dir .] [--description "..."]
+//   npm run new-trick -- com.you.mytrick "My trick" [--dir .] [--description "..."] [--claude-launch]
 //   npm run trick:add -- <trick folder> event|query <name> [--field key:type ...] [--returns object|array] [--no-gui]
 //   npm run trick:add -- <trick folder> component <id> [<id> ...]
 //   npm run trick:remove -- <trick folder> event|query <name>   the inverse of trick:add
@@ -47,8 +47,8 @@ import { mypy } from './lib/python.mjs';
 const TEMPLATE = join(ROOT, 'templates', 'svelte-trick');
 const BIN = join(ROOT, 'node_modules', '.bin');
 const [cmd, ...rest] = process.argv.slice(2);
-// --field may repeat; --strict and --no-gui take no value.
-const BOOLEAN = new Set(['strict', 'no-gui']);
+// --field may repeat. These flags take no value.
+const BOOLEAN = new Set(['strict', 'no-gui', 'claude-launch']);
 const flags = { field: [] };
 const args = [];
 for (let i = 0; i < rest.length; i++) {
@@ -174,8 +174,9 @@ function format(dir, files) {
 // Adds `<id>-dev` and `<id>-preview` to .claude/launch.json, at free ports.
 function addLaunchEntries(dest, id) {
   const file = join(ROOT, '.claude', 'launch.json');
-  if (!existsSync(file)) return;
-  const launch = JSON.parse(readFileSync(file, 'utf8'));
+  const launch = existsSync(file)
+    ? JSON.parse(readFileSync(file, 'utf8'))
+    : { version: '0.0.1', configurations: [] };
   const used = new Set(launch.configurations.map((c) => c.port));
   const free = (from) => {
     let p = from;
@@ -198,14 +199,18 @@ function addLaunchEntries(dest, id) {
       port,
     });
   }
+  mkdirSync(join(ROOT, '.claude'), { recursive: true });
   writeFileSync(file, JSON.stringify(launch, null, 2) + '\n');
+  console.log(`Added ${id}-dev and ${id}-preview to .claude/launch.json.`);
 }
 
 const commands = {
   async new() {
     const [id, name = id?.split('.').pop()] = args;
     if (!id || !/^[a-z0-9]+(\.[a-z0-9-]+)+$/.test(id))
-      die('Usage: npm run new-trick -- com.you.mytrick "My trick" [--dir .]');
+      die(
+        'Usage: npm run new-trick -- com.you.mytrick "My trick" [--dir .] [--description "..."] [--claude-launch]',
+      );
     const dest = resolve(ROOT, flags.dir || '.', id);
     if (existsSync(dest)) die(`${relative(ROOT, dest)} already exists`);
     cpSync(TEMPLATE, dest, {
@@ -246,7 +251,6 @@ const commands = {
         readFileSync(skill, 'utf8').replace(/^description:.*$/m, () => `description: ${oneLine}`),
       );
     }
-    addLaunchEntries(dest, id);
     // A long id or name can push a line past Prettier's width.
     spawnSync(
       join(BIN, 'prettier'),
@@ -258,6 +262,7 @@ const commands = {
     );
     console.log(`Created ${relative(ROOT, dest)}/`);
     await build(dest);
+    if (flags['claude-launch']) addLaunchEntries(dest, id);
     const f = relative(ROOT, dest);
     console.log(`
 It starts as the sample notes trick. Next (docs/build-a-trick.md):
@@ -265,9 +270,9 @@ It starts as the sample notes trick. Next (docs/build-a-trick.md):
   npm run trick:add -- ${f} component checkbox                      design components the GUI uses
   npm run trick:remove -- ${f} event note_added                     remove the sample (§3), then what it lists
   npm run trick:dev -- ${f}                                         the GUI with the mock SDK
+  npm run trick:preview -- ${f}                                     the built GUI with real handlers
   npm run trick:test -- ${f}
   npm run trick:check -- ${f}
-Claude app: .claude/launch.json now has ${id}-dev and ${id}-preview.
 Backstage installs trick folders at the root of the repo it watches (docs/build-a-trick.md §10).`);
   },
 

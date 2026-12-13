@@ -25,16 +25,16 @@ A **trick** is an app inside Pana: a folder with a `manifest.json`, a `SKILL.md`
 
 ## The flow
 
-Every trick, and every change to one, follows the same flow. It is adapted from [Matt Pocock's skills](https://github.com/mattpocock/skills) and lives in `.claude/skills/`. Type the commands in Claude Code, or just ask for a trick and the `build-trick` skill runs the flow.
+Every trick change follows the same flow. Use the steps below from the terminal or ask a coding assistant to follow [build-trick](../.agents/skills/build-trick/SKILL.md). The skills are adapted from [Matt Pocock's skills](https://github.com/mattpocock/skills).
 
-| Step | Command | What comes out |
+| Step | Skill | What comes out |
 | --- | --- | --- |
-| 1. Agree the design | `/grill-with-docs` (always first) | Answers for the checklist in §2, plus new terms in `GLOSSARY.md` and ADRs in `docs/adr/` |
-| 2. Write it down (several sessions only) | `/to-spec` | A `trick-spec` GitHub issue |
-| 3. Slice it (several sessions only) | `/to-tickets` | Sub-issues: scaffold, one per handler, preview, with blocking links |
-| 4. Build | `/implement` or `/implement #<ticket>` | Test-first code on a feature branch, checked by `trick:verify`, reviewed by `trick-review` |
-| 5. Ship | `/pr` | A PR into `release/next` with a screenshot and a merge-danger call |
-| 6. Improve the tools | `/retro` | New `trick:check` rules, docs or glossary terms |
+| 1. Agree on the design | [grill-with-docs](../.agents/skills/grill-with-docs/SKILL.md) | Answers for the checklist in §2, plus new terms in `GLOSSARY.md` and ADRs in `docs/adr/` |
+| 2. Write it down (several sessions only) | [to-spec](../.agents/skills/to-spec/SKILL.md) | A `trick-spec` GitHub issue |
+| 3. Slice it (several sessions only) | [to-tickets](../.agents/skills/to-tickets/SKILL.md) | Sub-issues for the scaffold, each handler and the preview, with blocking links |
+| 4. Build | [implement](../.agents/skills/implement/SKILL.md) | Test-first code on a feature branch, checked by `trick:verify` and reviewed by `trick-review` |
+| 5. Ship | [pr](../.agents/skills/pr/SKILL.md) | A PR into `release/next` with a screenshot and a merge-danger call |
+| 6. Improve the tools | [retro](../.agents/skills/retro/SKILL.md) | New `trick:check` rules, docs or glossary terms |
 
 A small trick (about three handlers and one screen) skips steps 2 and 3. For a bigger one, keep steps 1–3 in one session, then run each ticket in a fresh one. The sections below are what step 4 does.
 
@@ -57,7 +57,7 @@ npm run new-trick -- com.you.todo "Todo" --description "Keeps the user's todo li
 - The id is reverse-DNS, in lowercase. The folder name always equals the id.
 - Keep the folder **inside this repo**, at the root, which is the default. The build tools resolve from this repo's `node_modules`, and Backstage installs only trick folders at the root of the repo it watches.
 - `--description` becomes the `SKILL.md` description. Pana reads it to decide when the trick is relevant.
-- The command copies [`templates/svelte-trick/`](../templates/svelte-trick/) and fills in the id and name. It also adds `com.you.todo-dev` and `com.you.todo-preview` to `.claude/launch.json` and runs the first build.
+- The command copies [`templates/svelte-trick/`](../templates/svelte-trick/), fills in the id and name, and runs the first build.
 
 The new trick is a working **notes** sample: a backend, a GUI, tests and an `overview` query. Run it once before you change anything:
 
@@ -218,7 +218,7 @@ curl -X POST -d '{"text":"Buy milk"}' http://127.0.0.1:8766/tricks/com.you.todo/
 curl http://127.0.0.1:8766/tricks/com.you.todo/_api/queries/list_todos
 ```
 
-In the Claude app, `.claude/launch.json` has `com.you.todo-dev` and `com.you.todo-preview`, so Claude can open either one in the browser pane.
+Open the URL printed by `trick:dev` or `trick:preview` in a browser. Pass `--port <number>` to either command if you need a different port. When scaffolding for Claude's browser pane, pass `--claude-launch` to `new-trick` to add the optional dev and preview entries to `.claude/launch.json`.
 
 Before you commit, the strict check must pass. It fails on any `TODO(trick:add)` left:
 
@@ -259,7 +259,7 @@ More: [testing §15](testing.md#15-common-mistakes) and the [pre-install checkli
 
 | Command | What it does |
 | --- | --- |
-| `npm run new-trick -- <id> "<Name>" [--description "..."] [--dir .]` | Scaffold from the template, then build. |
+| `npm run new-trick -- <id> "<Name>" [--description "..."] [--dir .] [--claude-launch]` | Scaffold from the template, then build. |
 | `npm run trick:add -- <f> event\|query <name> [--field k:type]… [--returns object\|array] [--no-gui]` | Add a handler to all six files. |
 | `npm run trick:add -- <f> component <id>…` | Add design components to `ui/vite.config.ts`. |
 | `npm run trick:remove -- <f> event\|query <name>` | Remove a handler from all six files, the inverse of `trick:add`; lists the uses to remove by hand. |
