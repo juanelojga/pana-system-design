@@ -50,7 +50,7 @@ Backstage installs trick folders that sit at the **root** of the repo it watches
 | `npm run trick:bump -- <folder> [patch\|minor\|major]` | Bumps `version` in `manifest.json`. Merges into `release/next` and `main` bump patch for you. |
 | `npm run trick:verify -- <folder>` | Runs `trick:check --strict`, lints and format-checks the trick, rebuilds, and fails if the `gui/` on disk was stale (it warns when `gui/` is not committed yet): run it before you commit. |
 
-`<folder>` is a path such as `examples/com.example.svelte-notes`, or an id at the repo root. Keep it inside this repo: the build resolves from its `node_modules`. `new-trick` adds `<id>-dev` and `<id>-preview` entries to `.claude/launch.json`.
+`<folder>` is a path such as `examples/com.example.svelte-notes`, or an id at the repo root. Keep it inside this repo because the build resolves from its `node_modules`. Open the local URL printed by `trick:dev` or `trick:preview` in a browser.
 
 ## 3. What the build produces, and why
 
